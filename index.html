@@ -1112,29 +1112,56 @@
       });
     }
 
-    // Pit Lane, Pit Wall & Pit Buildings (strictly on main straight t=0.88..0.985)
-    const pitPos = [], pitIdx = [], pitStartI = Math.floor(0.945 * N), pitEndI = Math.floor(0.992 * N);
+    // Pit Lane with smooth angled Entry/Exit connecting seamlessly to Main Course + Wire-Mesh Pit Wall Fence
+    const pitPos = [], pitUvs = [], pitIdx = [], pitStartI = Math.floor(0.934 * N), pitEndI = Math.floor(0.997 * N);
     let pCount = 0;
-    const pSide = (circuit.id === 'suzuka') ? 1 : -1;
+    const pSide = (circuit.id === 'suzuka') ? 1 : -1, hwPit = circuit.trackWidth * 0.5;
     for (let i = pitStartI; i <= pitEndI; i++) {
-      const s = spline.samples[i % N], inOff = pSide * (circuit.trackWidth * 0.5 + 3.2), outOff = pSide * (circuit.trackWidth * 0.5 + 11.5);
-      pitPos.push(s.x + s.nx * inOff, s.elev + 0.01, s.y + s.ny * inOff, s.x + s.nx * outOff, s.elev + 0.01, s.y + s.ny * outOff);
+      const s = spline.samples[i % N];
+      let blend = 1.0;
+      if (s.t < 0.948) blend = Math.max(0, (s.t - 0.934) / (0.948 - 0.934));
+      else if (s.t > 0.987) blend = Math.max(0, (0.997 - s.t) / (0.997 - 0.987));
+      const inOff = pSide * (hwPit * (1 - 0.1 * blend) + 3.2 * blend);
+      const outOff = pSide * (hwPit + 11.5 * blend);
+      pitPos.push(s.x + s.nx * inOff, s.elev + 0.015, s.y + s.ny * inOff, s.x + s.nx * outOff, s.elev + 0.015, s.y + s.ny * outOff);
+      pitUvs.push(0, pCount * 0.15, 1, pCount * 0.15);
       if (i < pitEndI) { const b = pCount * 2; pitIdx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
       pCount++;
     }
-    const pitGeo = new THREE.BufferGeometry(); pitGeo.setAttribute('position', new THREE.Float32BufferAttribute(pitPos, 3)); pitGeo.setIndex(pitIdx); pitGeo.computeVertexNormals();
-    trackGroup.add(new THREE.Mesh(pitGeo, new THREE.MeshStandardMaterial({ color: 0x1e242c, roughness: 0.7, side: THREE.DoubleSide })));
+    const pitGeo = new THREE.BufferGeometry();
+    pitGeo.setAttribute('position', new THREE.Float32BufferAttribute(pitPos, 3));
+    pitGeo.setAttribute('uv', new THREE.Float32BufferAttribute(pitUvs, 2));
+    pitGeo.setIndex(pitIdx); pitGeo.computeVertexNormals();
+    trackGroup.add(new THREE.Mesh(pitGeo, new THREE.MeshStandardMaterial({ color: 0x151820, roughness: 0.78, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 })));
 
-    const pwPos = [], pwIdx = [], pwStart = Math.floor(0.950 * N), pwEnd = Math.floor(0.986 * N);
+    // Pit Wall Concrete Base + Wire-Mesh Fence (あみあみ)
+    const fc = document.createElement('canvas'); fc.width = 128; fc.height = 128;
+    const fg = fc.getContext('2d');
+    fg.clearRect(0, 0, 128, 128);
+    fg.fillStyle = '#cbd5e1'; fg.fillRect(0, 92, 128, 36);
+    fg.fillStyle = '#e10600'; fg.fillRect(0, 88, 128, 5);
+    fg.strokeStyle = 'rgba(203,213,225,0.88)'; fg.lineWidth = 2;
+    for (let x = -128; x < 256; x += 14) {
+      fg.beginPath(); fg.moveTo(x, 0); fg.lineTo(x + 90, 90); fg.stroke();
+      fg.beginPath(); fg.moveTo(x + 90, 0); fg.lineTo(x, 90); fg.stroke();
+    }
+    fg.fillStyle = '#64748b'; fg.fillRect(0, 0, 5, 92); fg.fillRect(62, 0, 4, 92);
+    const fenceTex = new THREE.CanvasTexture(fc); fenceTex.wrapS = THREE.RepeatWrapping; fenceTex.encoding = THREE.sRGBEncoding;
+
+    const pwPos = [], pwUvs = [], pwIdx = [], pwStart = Math.floor(0.948 * N), pwEnd = Math.floor(0.988 * N);
     let pwC = 0;
     for (let i = pwStart; i <= pwEnd; i++) {
-      const s = spline.samples[i % N], off = pSide * (circuit.trackWidth * 0.5 + 2.2);
-      pwPos.push(s.x + s.nx * off, s.elev, s.y + s.ny * off, s.x + s.nx * off, s.elev + 1.1, s.y + s.ny * off);
+      const s = spline.samples[i % N], off = pSide * (hwPit + 2.2);
+      pwPos.push(s.x + s.nx * off, s.elev, s.y + s.ny * off, s.x + s.nx * off, s.elev + 2.6, s.y + s.ny * off);
+      pwUvs.push(pwC * 0.45, 0, pwC * 0.45, 1);
       if (i < pwEnd) { const b = pwC * 2; pwIdx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
       pwC++;
     }
-    const pwGeo = new THREE.BufferGeometry(); pwGeo.setAttribute('position', new THREE.Float32BufferAttribute(pwPos, 3)); pwGeo.setIndex(pwIdx); pwGeo.computeVertexNormals();
-    trackGroup.add(new THREE.Mesh(pwGeo, new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5, side: THREE.DoubleSide })));
+    const pwGeo = new THREE.BufferGeometry();
+    pwGeo.setAttribute('position', new THREE.Float32BufferAttribute(pwPos, 3));
+    pwGeo.setAttribute('uv', new THREE.Float32BufferAttribute(pwUvs, 2));
+    pwGeo.setIndex(pwIdx); pwGeo.computeVertexNormals();
+    trackGroup.add(new THREE.Mesh(pwGeo, new THREE.MeshStandardMaterial({ map: fenceTex, transparent: true, alphaTest: 0.18, roughness: 0.5, side: THREE.DoubleSide })));
 
     const pitBoxPt = getSplinePoint(spline, 0.968);
     const pitBoxPad = new THREE.Mesh(new THREE.PlaneGeometry(14, 6.5), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.45, side: THREE.DoubleSide }));
@@ -1986,32 +2013,56 @@
       car.lastSector = secIdx;
     }
 
-    const inPitZone = inTRange(near.t, state.circuit.pitRange[0], state.circuit.pitRange[1]);
+    const inPitZone = inTRange(near.t, 0.935, 0.996);
     if (car.isPlayer && car.boxRequested && inPitZone && !car.inPit && car.totalProgress > 0.5) {
-      car.inPit = true; car.pitTimer = 2.4; car.boxRequested = false;
-      sound.beep(880, 0.08, 0.2); showBanner('IN PIT LANE — SPEED LIMITER 80 KM/H', 'text-amber-300 border-amber-400/50');
+      car.inPit = true; car.pitPhase = 'entry'; car.pitTimer = 2.2; car.boxRequested = false;
+      sound.beep(880, 0.08, 0.2); showBanner('IN PIT LANE — 80 KM/H LIMITER', 'text-amber-300 border-amber-400/50');
     }
     if (car.inPit) {
-      car.pitTimer -= dt; car.speed = Math.min(car.speed, 22);
       const pSide = (state.circuit.id === 'suzuka') ? 1 : -1;
-      const targetP = getSplinePoint(state.spline, near.t), pitLaneOffset = pSide * (state.circuit.trackWidth * 0.5 + 7.5);
-      car.x += (targetP.x + targetP.nx * pitLaneOffset - car.x) * 5 * dt;
-      car.y += (targetP.y + targetP.ny * pitLaneOffset - car.y) * 5 * dt;
-      car.angle = targetP.angle; car.elev = targetP.elev;
+      const pitLaneOffset = pSide * (state.circuit.trackWidth * 0.5 + 7.5);
+      if (car.pitPhase === 'entry') {
+        car.speed = 22.0;
+        const advanceT = near.t + (22.0 * dt) / (state.spline.totalLen || 5800);
+        const targetP = getSplinePoint(state.spline, advanceT);
+        car.x += (targetP.x + targetP.nx * pitLaneOffset - car.x) * 8 * dt;
+        car.y += (targetP.y + targetP.ny * pitLaneOffset - car.y) * 8 * dt;
+        car.angle = targetP.angle; car.elev = targetP.elev; car.smoothElev = targetP.elev;
+        if (near.t >= 0.967 && near.t <= 0.985) { car.pitPhase = 'service'; car.speed = 0; }
+      } else if (car.pitPhase === 'service') {
+        car.pitTimer -= dt; car.speed = 0;
+        const boxP = getSplinePoint(state.spline, 0.968);
+        car.x = boxP.x + boxP.nx * pitLaneOffset; car.y = boxP.y + boxP.ny * pitLaneOffset;
+        car.angle = boxP.angle; car.elev = boxP.elev; car.smoothElev = boxP.elev;
+        if (car.isPlayer) {
+          document.getElementById('pitStopOverlay').classList.remove('hidden');
+          document.getElementById('pitProgressBar').style.width = `${Math.min(100, ((2.2 - car.pitTimer) / 2.2) * 100)}%`;
+          document.getElementById('pitTimerText').textContent = `${Math.max(0, car.pitTimer).toFixed(1)}s — ${TIRE_COMPOUNDS[car.nextCompound].name}へ交換中`;
+        }
+        if (car.pitTimer <= 0) {
+          car.compound = car.nextCompound; car.tireWear = [100, 100, 100, 100]; car.tireTemp = [85, 85, 85, 85];
+          car.punctured = false; car.puncturedWheels = [false, false, false, false];
+          car.meshData.wheels.forEach(w => w.stripeMat.color.setHex(TIRE_COMPOUNDS[car.compound].hex));
+          if (car.meshData.sidewallMat && car.meshData.getSidewallTex) { car.meshData.sidewallMat.map = car.meshData.getSidewallTex(car.compound); car.meshData.sidewallMat.needsUpdate = true; }
+          car.meshData.group.traverse(o => { if (o.userData && o.userData.isCompRing && o.material) o.material.color.setHex(TIRE_COMPOUNDS[car.compound].hex); });
+          document.getElementById('pitStopOverlay').classList.add('hidden');
+          car.pitPhase = 'exit';
+          sound.beep(1040, 0.14, 0.25); showBanner(`BOX COMPLETE — PIT EXIT 80 KM/H`, 'text-emerald-300 border-emerald-400/50');
+        }
+      } else {
+        car.speed = 22.0;
+        const advanceT = near.t + (22.0 * dt) / (state.spline.totalLen || 5800);
+        const blendOut = Math.max(0, Math.min(1, (0.996 - near.t) / (0.996 - 0.986)));
+        const targetP = getSplinePoint(state.spline, advanceT);
+        car.x += (targetP.x + targetP.nx * pitLaneOffset * blendOut - car.x) * 8 * dt;
+        car.y += (targetP.y + targetP.ny * pitLaneOffset * blendOut - car.y) * 8 * dt;
+        car.angle = targetP.angle; car.elev = targetP.elev; car.smoothElev = targetP.elev;
+        if (near.t >= 0.994 || near.t < 0.05) {
+          car.inPit = false; car.vx = Math.cos(car.angle) * 22; car.vy = Math.sin(car.angle) * 22;
+          document.getElementById('pitPrompt').classList.add('hidden');
+        }
+      }
       if (car.meshData) { car.meshData.group.position.set(car.x, car.elev, car.y); car.meshData.group.rotation.y = -car.angle; }
-      if (car.isPlayer) {
-        document.getElementById('pitStopOverlay').classList.remove('hidden');
-        document.getElementById('pitProgressBar').style.width = `${Math.min(100, ((2.4 - car.pitTimer) / 2.4) * 100)}%`;
-        document.getElementById('pitTimerText').textContent = `${Math.max(0, car.pitTimer).toFixed(1)}s — ${TIRE_COMPOUNDS[car.nextCompound].name}へ交換中`;
-      }
-      if (car.pitTimer <= 0) {
-        car.inPit = false; car.compound = car.nextCompound; car.tireWear = [100, 100, 100, 100]; car.tireTemp = [85, 85, 85, 85];
-        car.punctured = false; car.puncturedWheels = [false, false, false, false];
-        car.meshData.wheels.forEach(w => w.stripeMat.color.setHex(TIRE_COMPOUNDS[car.compound].hex)); if (car.meshData.sidewallMat && car.meshData.getSidewallTex) { car.meshData.sidewallMat.map = car.meshData.getSidewallTex(car.compound); car.meshData.sidewallMat.needsUpdate = true; } car.meshData.group.traverse(o => { if (o.userData && o.userData.isCompRing && o.material) o.material.color.setHex(TIRE_COMPOUNDS[car.compound].hex); });
-        car.vx = Math.cos(car.angle) * 24; car.vy = Math.sin(car.angle) * 24;
-        document.getElementById('pitPrompt').classList.add('hidden'); document.getElementById('pitStopOverlay').classList.add('hidden');
-        sound.beep(1040, 0.14, 0.25); showBanner(`BOX COMPLETE — NEW ${TIRE_COMPOUNDS[car.compound].name} TIRES`, 'text-emerald-300 border-emerald-400/50');
-      }
       return;
     }
 
@@ -2075,12 +2126,14 @@
     const brakeForce = 48.0 * brake;
     const spA = getSplinePoint(state.spline, (car.trackT + 0.008) % 1), spB = getSplinePoint(state.spline, (car.trackT - 0.004 + 1) % 1);
     let trackBend = Math.abs(spA.angle - spB.angle); if (trackBend > Math.PI) trackBend = Math.PI * 2 - trackBend;
-    const onStraight = trackBend < 0.12 && Math.abs(car.steerAngle) < 0.05 && Math.abs(steerInput) < 0.08;
-    car.activeAero = ((vFwd * 3.6) >= 200 && brake < 0.05 && onStraight) || car.drsActive;
+    car.activeAero = ((vFwd * 3.6) >= 200 && brake < 0.05 && trackBend < 0.22) || car.drsActive;
     const dragCoeff = (car.drsActive ? 0.00142 : (car.activeAero ? 0.00172 : 0.00208)) * (inSlipstream ? 0.88 : 1.0) * (car.offTrack ? 1.25 : 1.0);
     const rollingDrag = car.offTrack ? 0.38 : 0.055;
 
     vFwd += (accelForce - brakeForce - dragCoeff * vFwd * Math.abs(vFwd) - rollingDrag * vFwd) * dt;
+    const pSideLimit = (state.circuit.id === 'suzuka') ? 1 : -1;
+    const inManualPitLane = inTRange(near.t, 0.935, 0.996) && (near.lateral * pSideLimit > halfW + 2.2);
+    if (inManualPitLane && vFwd > 22.22) vFwd = 22.22;
     if (vFwd > 102.78) vFwd = 102.78;
     if (vFwd < -12) vFwd = -12;
     if (car.punctured && vFwd > 38) vFwd -= 24 * dt;
@@ -2112,6 +2165,19 @@
     let effMaxLat = hasVisBarrier ? (visBarrierOffset - 1.25) : (halfW + 26.0);
     const pSideLat = (state.circuit.id === 'suzuka') ? 1 : -1;
     if (inPitSide && postNear.lateral * pSideLat > 0) effMaxLat = halfW + 12.5;
+    // Solid Wire-Mesh Pit Wall Fence between main course and pit lane (t=0.948..0.988, offset=halfW+2.2)
+    if (inTRange(postNear.t, 0.948, 0.988)) {
+      const fenceLat = halfW + 2.2, signedLat = postNear.lateral * pSideLat;
+      if (signedLat > fenceLat - 1.1 && signedLat < fenceLat + 1.1) {
+        const prevSigned = near.lateral * pSideLat;
+        const pushSide = (prevSigned <= fenceLat) ? (fenceLat - 1.1) : (fenceLat + 1.1);
+        const s = postNear.sample;
+        car.x = s.x + s.nx * pushSide * pSideLat; car.y = s.y + s.ny * pushSide * pSideLat;
+        const vt = car.vx * s.tx + car.vy * s.ty;
+        car.vx = s.tx * vt * 0.9; car.vy = s.ty * vt * 0.9;
+        if (car.isPlayer && (state.raceTime - (car.lastHitSfx || 0)) > 0.2) { car.lastHitSfx = state.raceTime; sound.vibrateImpact(0.6); }
+      }
+    }
     if (Math.abs(postNear.lateral) > effMaxLat) {
       const sign = Math.sign(postNear.lateral) || 1, s = postNear.sample;
       const pen = Math.abs(postNear.lateral) - effMaxLat;
