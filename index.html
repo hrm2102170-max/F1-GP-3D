@@ -144,9 +144,6 @@
       <button id="muteBtn" class="glass hover:bg-white/10 text-slate-200 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer" title="Toggle Sound">
         🔊 ON
       </button>
-      <button id="fsBtn" class="glass hover:bg-white/10 text-slate-200 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer" title="Toggle Fullscreen (F)">
-        ⛶ FULL
-      </button>
       <button id="pauseBtn" class="glass hover:bg-white/10 text-slate-200 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer">
         ⏸ MENU
       </button>
@@ -502,11 +499,13 @@
       realLengthKm: 7.004, turns: 19, recordStr: '1:44.701', laps: 4,
       trackWidth: 18.0, scale: 5.2, hasOverpass: false,
       elevationFn: (t) => {
-        if (t > 0.11 && t < 0.36) {
-          const u = (t - 0.11) / (0.36 - 0.11);
-          return 4.0 + Math.sin(u * Math.PI) * 28.0;
+        const base = Math.cos(t * Math.PI * 2) * 2.2 + 4.0;
+        if (t > 0.10 && t < 0.38) {
+          const u = (t - 0.10) / 0.28;
+          const smoothBell = 0.5 - 0.5 * Math.cos(u * Math.PI * 2);
+          return base + smoothBell * 20.0;
         }
-        return Math.cos(t * Math.PI * 2) * 3.0 + 4.0;
+        return base;
       },
       controlPoints: [
         [306, 378], [234, 366], [192, 366], [180, 348], [138, 336],
@@ -755,13 +754,15 @@
       const inShiftCut = now < this.shiftCutUntil;
       if (this.smoothRpm === undefined) this.smoothRpm = rpmRatio;
       this.smoothRpm += (rpmRatio - this.smoothRpm) * 0.22;
-      const gearPitchBoost = 1 + Math.max(0, (gear || 1) - 1) * 0.035;
-      const baseFreq = (175 + this.smoothRpm * 195) * gearPitchBoost;
+      const gIdx = Math.max(0, (gear || 1) - 1);
+      const lowGearDamp = gIdx < 4 ? (0.65 + gIdx * 0.05) : 0.85;
+      const gearPitchBoost = 1 + gIdx * 0.022;
+      const baseFreq = (195 + this.smoothRpm * 135 * lowGearDamp) * gearPitchBoost;
       this.engOsc1.frequency.setTargetAtTime(baseFreq, now, 0.020);
       this.engOsc2.frequency.setTargetAtTime(baseFreq * 2.008, now, 0.020);
       this.engOsc3.frequency.setTargetAtTime(baseFreq * 3.012, now, 0.020);
       this.engOsc4.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.020);
-      this.engFilter.frequency.setTargetAtTime(1050 + throttle * 1650 + rpmRatio * 1050, now, 0.025);
+      this.engFilter.frequency.setTargetAtTime(1050 + throttle * 1350 + rpmRatio * 750, now, 0.025);
       const targetEngGain = inShiftCut ? 0.03 : (0.16 + throttle * 0.34 + rpmRatio * 0.08);
       this.engGain.gain.setTargetAtTime(targetEngGain, now, inShiftCut ? 0.007 : 0.025);
 
@@ -1238,6 +1239,17 @@
     pwGeo.setAttribute('uv', new THREE.Float32BufferAttribute(pwUvs, 2));
     pwGeo.setIndex(pwIdx); pwGeo.computeVertexNormals();
     trackGroup.add(new THREE.Mesh(pwGeo, new THREE.MeshStandardMaterial({ map: fenceTex, transparent: true, alphaTest: 0.18, roughness: 0.5, side: THREE.DoubleSide })));
+
+    // White Pit Entry (t=0.948) and Pit Exit (t=0.987) speed-limit lines
+    [0.948, 0.987].forEach((lt) => {
+      const lp = getSplinePoint(spline, lt);
+      const lineGeo = new THREE.PlaneGeometry(0.55, 9.2);
+      const lineMesh = new THREE.Mesh(lineGeo, new THREE.MeshBasicMaterial({ color: 0xf8fafc, side: THREE.DoubleSide }));
+      lineMesh.rotation.x = -Math.PI / 2;
+      lineMesh.rotation.z = -lp.angle;
+      lineMesh.position.set(lp.x + lp.nx * pSide * (hwPit + 6.9), lp.elev + 0.032, lp.y + lp.ny * pSide * (hwPit + 6.9));
+      trackGroup.add(lineMesh);
+    });
 
     const pitBoxPt = getSplinePoint(spline, 0.968);
     const pitBoxPad = new THREE.Mesh(new THREE.PlaneGeometry(14, 6.5), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.45, side: THREE.DoubleSide }));
@@ -2181,8 +2193,9 @@
     state.cars = cars;
     if (safetyCarTemplate) buildSafetyCarEntity();
     const p = state.player;
-    state.camPos.set(p.x - Math.cos(p.angle) * 10, p.elev + 3.5, p.y - Math.sin(p.angle) * 10);
-    state.camLook.set(p.x + Math.cos(p.angle) * 14, p.elev + 0.9, p.y + Math.sin(p.angle) * 14);
+    state.camAngle = p.angle; state.camElev = p.elev;
+    state.camPos.set(p.x - Math.cos(p.angle) * 11.5, p.elev + 3.8, p.y - Math.sin(p.angle) * 11.5);
+    state.camLook.set(p.x + Math.cos(p.angle) * 26, p.elev + 1.0, p.y + Math.sin(p.angle) * 26);
 
     document.getElementById('towerTitle').textContent = state.circuit.shortName;
     document.getElementById('refRecordTime').textContent = 'REC ' + state.circuit.recordStr;
@@ -2283,54 +2296,45 @@
       car.lastSector = secIdx;
     }
 
-    const inPitZone = inTRange(near.t, 0.935, 0.996);
-    if (car.isPlayer && car.boxRequested && inPitZone && !car.inPit && car.totalProgress > 0.5) {
-      car.inPit = true; car.pitPhase = 'entry'; car.pitTimer = 2.2; car.boxRequested = false;
-      sound.beep(880, 0.08, 0.2); showBanner('IN PIT LANE — 80 KM/H LIMITER', 'text-amber-300 border-amber-400/50');
+    const pSideChk = (state.circuit.id === 'suzuka') ? 1 : -1;
+    const hwChk = state.circuit.trackWidth * 0.5;
+    if (!inTRange(near.t, 0.935, 0.996)) car.pitServicedThisPass = false;
+    const manuallyEnteredPit = car.isPlayer && !car.inPit && !car.pitServicedThisPass && car.totalProgress > 0.5 && inTRange(near.t, 0.942, 0.974) && (near.lateral * pSideChk > hwChk + 2.0);
+    if (manuallyEnteredPit && !car.boxRequested) {
+      car.boxRequested = true;
+      const pp = document.getElementById('pitPrompt');
+      if (pp) pp.classList.remove('hidden');
+      const pm = document.getElementById('pitStatusMsg');
+      if (pm) pm.textContent = 'ピット進入 — 黄色い枠の中でタイヤ交換します';
+    }
+    const inYellowBox = car.isPlayer && !car.inPit && !car.pitServicedThisPass && car.totalProgress > 0.5 && inTRange(near.t, 0.9655, 0.9710) && (near.lateral * pSideChk > hwChk + 3.8);
+    if (inYellowBox) {
+      car.inPit = true; car.pitPhase = 'service'; car.pitTimer = 2.2; car.boxRequested = false;
+      car.vx = 0; car.vy = 0; car.speed = 0;
+      sound.beep(880, 0.08, 0.2);
     }
     if (car.inPit) {
       const pSide = (state.circuit.id === 'suzuka') ? 1 : -1;
-      const pitLaneOffset = pSide * (state.circuit.trackWidth * 0.5 + 7.5);
-      if (car.pitPhase === 'entry') {
-        car.speed = 22.0;
-        const advanceT = near.t + (22.0 * dt) / (state.spline.totalLen || 5800);
-        const targetP = getSplinePoint(state.spline, advanceT);
-        car.x += (targetP.x + targetP.nx * pitLaneOffset - car.x) * 8 * dt;
-        car.y += (targetP.y + targetP.ny * pitLaneOffset - car.y) * 8 * dt;
-        car.angle = targetP.angle; car.elev = targetP.elev; car.smoothElev = targetP.elev;
-        if (near.t >= 0.967 && near.t <= 0.985) { car.pitPhase = 'service'; car.speed = 0; }
-      } else if (car.pitPhase === 'service') {
-        car.pitTimer -= dt; car.speed = 0;
-        const boxP = getSplinePoint(state.spline, 0.968);
-        car.x = boxP.x + boxP.nx * pitLaneOffset; car.y = boxP.y + boxP.ny * pitLaneOffset;
-        car.angle = boxP.angle; car.elev = boxP.elev; car.smoothElev = boxP.elev;
-        if (car.isPlayer) {
-          document.getElementById('pitStopOverlay').classList.remove('hidden');
-          document.getElementById('pitProgressBar').style.width = `${Math.min(100, ((2.2 - car.pitTimer) / 2.2) * 100)}%`;
-          document.getElementById('pitTimerText').textContent = `${Math.max(0, car.pitTimer).toFixed(1)}s — ${TIRE_COMPOUNDS[car.nextCompound].name}へ交換中`;
-        }
-        if (car.pitTimer <= 0) {
-          car.compound = car.nextCompound; car.tireWear = [100, 100, 100, 100]; car.tireTemp = [85, 85, 85, 85];
-          car.punctured = false; car.puncturedWheels = [false, false, false, false];
-          car.meshData.wheels.forEach(w => w.stripeMat.color.setHex(TIRE_COMPOUNDS[car.compound].hex));
-          if (car.meshData.sidewallMat && car.meshData.getSidewallTex) { car.meshData.sidewallMat.map = car.meshData.getSidewallTex(car.compound); car.meshData.sidewallMat.needsUpdate = true; }
-          car.meshData.group.traverse(o => { if (o.userData && o.userData.isCompRing && o.material) o.material.color.setHex(TIRE_COMPOUNDS[car.compound].hex); });
-          document.getElementById('pitStopOverlay').classList.add('hidden');
-          car.pitPhase = 'exit';
-          sound.beep(1040, 0.14, 0.25); showBanner(`BOX COMPLETE — PIT EXIT 80 KM/H`, 'text-emerald-300 border-emerald-400/50');
-        }
-      } else {
-        car.speed = 22.0;
-        const advanceT = near.t + (22.0 * dt) / (state.spline.totalLen || 5800);
-        const blendOut = Math.max(0, Math.min(1, (0.996 - near.t) / (0.996 - 0.986)));
-        const targetP = getSplinePoint(state.spline, advanceT);
-        car.x += (targetP.x + targetP.nx * pitLaneOffset * blendOut - car.x) * 8 * dt;
-        car.y += (targetP.y + targetP.ny * pitLaneOffset * blendOut - car.y) * 8 * dt;
-        car.angle = targetP.angle; car.elev = targetP.elev; car.smoothElev = targetP.elev;
-        if (near.t >= 0.994 || near.t < 0.05) {
-          car.inPit = false; car.vx = Math.cos(car.angle) * 22; car.vy = Math.sin(car.angle) * 22;
-          document.getElementById('pitPrompt').classList.add('hidden');
-        }
+      const pitLaneOffset = pSide * (state.circuit.trackWidth * 0.5 + 7.2);
+      car.pitTimer -= dt; car.speed = 0; car.vx = 0; car.vy = 0;
+      const boxP = getSplinePoint(state.spline, 0.968);
+      car.x = boxP.x + boxP.nx * pitLaneOffset; car.y = boxP.y + boxP.ny * pitLaneOffset;
+      car.angle = boxP.angle; car.elev = boxP.elev; car.smoothElev = boxP.elev;
+      if (car.isPlayer) {
+        document.getElementById('pitStopOverlay').classList.remove('hidden');
+        document.getElementById('pitProgressBar').style.width = `${Math.min(100, ((2.2 - car.pitTimer) / 2.2) * 100)}%`;
+        document.getElementById('pitTimerText').textContent = `${Math.max(0, car.pitTimer).toFixed(1)}s — ${TIRE_COMPOUNDS[car.nextCompound].name}へ交換中`;
+      }
+      if (car.pitTimer <= 0) {
+        car.compound = car.nextCompound; car.tireWear = [100, 100, 100, 100]; car.tireTemp = [85, 85, 85, 85];
+        car.punctured = false; car.puncturedWheels = [false, false, false, false];
+        car.meshData.wheels.forEach(w => w.stripeMat.color.setHex(TIRE_COMPOUNDS[car.compound].hex));
+        if (car.meshData.sidewallMat && car.meshData.getSidewallTex) { car.meshData.sidewallMat.map = car.meshData.getSidewallTex(car.compound); car.meshData.sidewallMat.needsUpdate = true; }
+        car.meshData.group.traverse(o => { if (o.userData && o.userData.isCompRing && o.material) o.material.color.setHex(TIRE_COMPOUNDS[car.compound].hex); });
+        document.getElementById('pitStopOverlay').classList.add('hidden');
+        document.getElementById('pitPrompt').classList.add('hidden');
+        car.inPit = false; car.pitServicedThisPass = true;
+        sound.beep(1040, 0.14, 0.25); showBanner(`BOX COMPLETE — 手動でピットアウト (80 KM/H)`, 'text-emerald-300 border-emerald-400/50');
       }
       if (car.meshData) {
         const ptilt = computeTrackTilt(near.t, car.angle);
@@ -2406,17 +2410,19 @@
     const ersBoost = car.ersDeploying ? (effectiveMode === 3 ? 1.28 : (effectiveMode === 2 ? 1.14 : 1.06)) : 1.0;
     const tractionMult = Math.min(1.10, 0.58 + 0.42 * gripNorm);
     const brakeGripMult = Math.min(1.16, 0.52 + 0.52 * gripNorm);
-    const accelForce = 23.8 * throttle * ersBoost * tractionMult * (car.isPlayer ? 1.0 : car.skill);
-    const brakeForce = 48.0 * brake * brakeGripMult;
+    const vKmhNow = Math.max(0, vFwd * 3.6);
+    const highSpdFactor = vKmhNow > 185 ? Math.max(0.42, 1.0 - ((vKmhNow - 185) / 185) * 0.58) : 1.0;
+    const accelForce = 25.2 * throttle * ersBoost * tractionMult * highSpdFactor * (car.isPlayer ? 1.0 : car.skill);
+    const brakeForce = 50.0 * brake * brakeGripMult;
     const spA = getSplinePoint(state.spline, (car.trackT + 0.008) % 1), spB = getSplinePoint(state.spline, (car.trackT - 0.004 + 1) % 1);
     let trackBend = Math.abs(spA.angle - spB.angle); if (trackBend > Math.PI) trackBend = Math.PI * 2 - trackBend;
-    car.activeAero = ((vFwd * 3.6) >= 200 && brake < 0.05 && trackBend < 0.22) || car.drsActive;
-    const dragCoeff = (car.drsActive ? 0.00142 : (car.activeAero ? 0.00172 : 0.00208)) * (inSlipstream ? 0.88 : 1.0) * (car.offTrack ? 1.25 : 1.0);
+    car.activeAero = (vKmhNow >= 200 && brake < 0.05 && trackBend < 0.22) || car.drsActive;
+    const dragCoeff = (car.drsActive ? 0.00105 : (car.activeAero ? 0.00126 : 0.00156)) * (inSlipstream ? 0.88 : 1.0) * (car.offTrack ? 1.25 : 1.0);
     const rollingDrag = car.offTrack ? 0.38 : 0.055;
 
     vFwd += (accelForce - brakeForce - dragCoeff * vFwd * Math.abs(vFwd) - rollingDrag * vFwd) * dt;
     const pSideLimit = (state.circuit.id === 'suzuka') ? 1 : -1;
-    const inManualPitLane = inTRange(near.t, 0.948, 0.986) && (near.lateral * pSideLimit > halfW + 2.2);
+    const inManualPitLane = inTRange(near.t, 0.948, 0.987) && (near.lateral * pSideLimit > halfW + 2.2);
     if (inManualPitLane && vFwd > 22.22) vFwd = 22.22;
     if (vFwd > 102.78) vFwd = 102.78;
     if (vFwd < -12) vFwd = -12;
@@ -2593,7 +2599,7 @@
     const aiGripFactor = Math.max(0.65, Math.min(1.16, aiComp.grip * aiWetMult));
     const rhythm = 1.0 + 0.025 * Math.sin(state.raceTime * 0.18 + (car.paceSeed || 0));
     const cMult = (car.cornerSkill || 1.0) * rhythm * (0.55 + 0.45 * aiGripFactor);
-    let baseTarget = cornerAngle > 0.45 ? 30 * cMult : (cornerAngle > 0.22 ? 56 * cMult : 91 * (0.95 + (car.skill - 0.9) * 0.5) * rhythm);
+    let baseTarget = cornerAngle > 0.45 ? 37 * cMult : (cornerAngle > 0.22 ? 64 * cMult : 96 * (0.95 + (car.skill - 0.9) * 0.5) * rhythm);
     if (state.scActive) baseTarget = Math.min(baseTarget, 33.5);
     const speedErr = baseTarget - car.speed;
     const useErs = car.ersBattery > (45 - (car.ersAggro || 0.5) * 25) && cornerAngle < 0.1 && car.speed > 60;
@@ -3011,6 +3017,12 @@
     const fwdX = Math.cos(p.angle), fwdZ = Math.sin(p.angle);
     const cFwdX = Math.cos(state.camAngle), cFwdZ = Math.sin(state.camAngle), cRightX = -cFwdZ, cRightZ = cFwdX;
     const mode = CAMERA_MODES[state.camModeIdx].id, sr = Math.min(1, p.speed / 92);
+    if (state.phase === 'countdown') {
+      camera.fov = 64; camera.updateProjectionMatrix();
+      camera.position.set(p.x - fwdX * 11.5 + (-fwdZ) * 1.4, pElev + 3.8, p.y - fwdZ * 11.5 + fwdX * 1.4);
+      camera.lookAt(p.x + fwdX * 26, pElev + 1.0, p.y + fwdZ * 26);
+      return;
+    }
     if (mode === 'onboard') {
       camera.fov = 75 + sr * 10; camera.updateProjectionMatrix();
       camera.position.set(p.x - fwdX * 0.26, pElev + 1.12, p.y - fwdZ * 0.26);
@@ -3315,7 +3327,8 @@
     btn.addEventListener('click', () => {
       if (!state.player) return;
       state.player.nextCompound = btn.dataset.pitComp;
-      document.getElementById('pitStatusMsg').textContent = `Selected ${btn.dataset.pitComp} — enter pit lane on main straight.`;
+      state.player.boxRequested = true;
+      document.getElementById('pitStatusMsg').textContent = `${btn.dataset.pitComp}選択済 — ピットレーンの黄色い枠で交換します`;
     });
   });
 
@@ -3731,35 +3744,7 @@
   if (false) menuTouchBtn.addEventListener('click', () => applyTiltLayout(false));
 
 
-  const fsBtn = document.getElementById('fsBtn');
-  function isFullscreenNow() {
-    return !!(document.fullscreenElement || document.webkitFullscreenElement);
-  }
-  function updateFsBtn() {
-    if (fsBtn) fsBtn.textContent = isFullscreenNow() ? '⛶ EXIT' : '⛶ FULL';
-    resizeCanvas();
-  }
-  function toggleFullscreen() {
-    const el = document.documentElement;
-    if (!isFullscreenNow()) {
-      const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
-      if (req) {
-        Promise.resolve(req.call(el)).catch(() => {
-          showBanner('全画面非対応ブラウザです（ホーム画面に追加で全画面化できます）', 'text-amber-300 border-amber-400/50');
-        });
-      } else {
-        showBanner('ホーム画面に追加すると全画面でプレイできます', 'text-amber-300 border-amber-400/50');
-      }
-    } else {
-      const ex = document.exitFullscreen || document.webkitExitFullscreen;
-      if (ex) Promise.resolve(ex.call(document)).catch(() => {});
-    }
-  }
-  if (fsBtn) fsBtn.addEventListener('click', toggleFullscreen);
-  document.addEventListener('fullscreenchange', updateFsBtn);
-  document.addEventListener('webkitfullscreenchange', updateFsBtn);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', resizeCanvas);
-  window.addEventListener('keydown', (e) => { if (e.code === 'KeyF' && !e.repeat) toggleFullscreen(); });
 
 
   (function hideHostBanners() {
