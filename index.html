@@ -2166,22 +2166,35 @@
     const cars = [];
     if (config.mode === 'race') {
       const gridTotal = AI_TEAMS.length + 1;
-      for (let i = 0; i < AI_TEAMS.length; i++) {
-        const ai = AI_TEAMS[i];
-        cars.push(createCar({
-          id: 'ai_' + i, code: ai.code, name: ai.name, isPlayer: false,
-          livery: ai.livery, color: ai.color, accentHex: ai.accentHex, skill: ai.skill * (config.difficulty === 'EASY' ? 0.85 : (config.difficulty === 'PRO' ? 1.04 : (config.difficulty === 'LEGEND' ? 1.11 : 0.97))),
-          cornerSkill: ai.corner * (config.difficulty === 'EASY' ? 0.85 : (config.difficulty === 'PRO' ? 1.04 : (config.difficulty === 'LEGEND' ? 1.11 : 0.97))), lineBias: ai.line, ersAggro: ai.ersRate,
-          compound: state.weatherPhase === 'HEAVY RAIN' ? 'WET' : (state.weatherPhase === 'RAIN' ? 'INTER' : (i % 3 === 0 ? 'SOFT' : (i % 3 === 1 ? 'MEDIUM' : 'HARD'))),
-          startT: 0.996 - i * 0.0018, gridSide: i % 2 === 0 ? -1 : 1
-        }));
+      const mySlot = (net.mode === 'join' && typeof net.mySlot === 'number') ? net.mySlot : (gridTotal - 1);
+      for (let i = 0; i < gridTotal; i++) {
+        const startT = 0.996 - i * 0.0018;
+        const gridSide = i % 2 === 0 ? -1 : 1;
+        if (i === mySlot) {
+          state.player = createCar({
+            id: 'player', code: 'YOU', name: 'Player', isPlayer: true,
+            livery: config.livery, color: config.teamColor, accentHex: config.teamAccent, compound: config.tire,
+            startT, gridSide
+          });
+          cars.push(state.player);
+        } else {
+          const aiIdx = i < AI_TEAMS.length ? i : 0;
+          const ai = AI_TEAMS[aiIdx];
+          const isHostCar = (net.mode === 'join' && i === net.hostSlot);
+          cars.push(createCar({
+            id: isHostCar ? 'host_player' : ('ai_' + i),
+            code: isHostCar ? 'HOST' : ai.code,
+            name: isHostCar ? 'Host Player' : ai.name,
+            isPlayer: false,
+            livery: ai.livery, color: ai.color, accentHex: ai.accentHex,
+            skill: ai.skill * (config.difficulty === 'EASY' ? 0.85 : (config.difficulty === 'PRO' ? 1.04 : (config.difficulty === 'LEGEND' ? 1.11 : 0.97))),
+            cornerSkill: ai.corner * (config.difficulty === 'EASY' ? 0.85 : (config.difficulty === 'PRO' ? 1.04 : (config.difficulty === 'LEGEND' ? 1.11 : 0.97))),
+            lineBias: ai.line, ersAggro: ai.ersRate,
+            compound: state.weatherPhase === 'HEAVY RAIN' ? 'WET' : (state.weatherPhase === 'RAIN' ? 'INTER' : (i % 3 === 0 ? 'SOFT' : (i % 3 === 1 ? 'MEDIUM' : 'HARD'))),
+            startT, gridSide
+          }));
+        }
       }
-      state.player = createCar({
-        id: 'player', code: 'YOU', name: 'Player', isPlayer: true,
-        livery: config.livery, color: config.teamColor, accentHex: config.teamAccent, compound: config.tire,
-        startT: 0.996 - (gridTotal - 1) * 0.0018, gridSide: (gridTotal - 1) % 2 === 0 ? -1 : 1
-      });
-      cars.push(state.player);
     } else {
       state.player = createCar({
         id: 'player', code: 'YOU', name: 'Player', isPlayer: true,
@@ -3489,7 +3502,7 @@
   // =========================================================
   // 8. ONLINE MULTIPLAYER (PeerJS WebRTC P2P)
   // =========================================================
-  const net = { mode: 'solo', peer: null, conns: [], hostConn: null, roomCode: '', remotePlayers: {} };
+  const net = { mode: 'solo', peer: null, conns: [], hostConn: null, roomCode: '', remotePlayers: {}, mySlot: null, hostSlot: null };
 
   function updateNetBadge(txt, cls = 'bg-slate-800 text-slate-400') {
     const b = document.getElementById('netStatusBadge');
@@ -3574,6 +3587,10 @@
         if (!msg) return;
         if (msg.type === 'startRace') {
           config.circuitId = msg.circuitId; config.mode = msg.mode;
+          if (msg.laps) config.laps = msg.laps;
+          if (msg.weather) config.weather = msg.weather;
+          net.mySlot = (typeof msg.playerSlot === 'number') ? msg.playerSlot : 0;
+          net.hostSlot = (typeof msg.hostSlot === 'number') ? msg.hostSlot : 6;
           startSession();
         } else if (msg.type === 'hostSync' && state.cars.length) {
           if (msg.phase === 'racing' && state.phase === 'countdown') {
@@ -3582,7 +3599,7 @@
             document.getElementById('lightsOverlay').classList.add('hidden');
           }
           msg.cars.forEach((rc, idx) => {
-            if (state.cars[idx] && !state.cars[idx].isPlayer) applyRemoteCarState(state.cars[idx], rc);
+            if (idx !== net.mySlot && state.cars[idx] && !state.cars[idx].isPlayer) applyRemoteCarState(state.cars[idx], rc);
           });
         }
       });
@@ -3594,9 +3611,23 @@
   startSession = async function() {
     await origStartSession();
     if (net.mode === 'host' && net.conns.length) {
+      const hostSlot = state.cars.indexOf(state.player);
       net.conns.forEach((c, idx) => {
-        if (state.cars[idx]) { state.cars[idx].code = 'P' + (idx + 2); state.cars[idx].isRemote = true; state.cars[idx].peerId = c.peer; }
-        if (c.open) c.send({ type: 'startRace', circuitId: config.circuitId, mode: config.mode });
+        const guestSlot = idx < hostSlot ? idx : idx + 1;
+        if (state.cars[guestSlot]) {
+          state.cars[guestSlot].code = 'P' + (idx + 2);
+          state.cars[guestSlot].isRemote = true;
+          state.cars[guestSlot].peerId = c.peer;
+        }
+        if (c.open) c.send({
+          type: 'startRace',
+          circuitId: config.circuitId,
+          mode: config.mode,
+          laps: config.laps,
+          weather: config.weather,
+          playerSlot: guestSlot,
+          hostSlot: hostSlot
+        });
       });
     }
   };
