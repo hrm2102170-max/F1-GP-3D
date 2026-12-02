@@ -100,7 +100,7 @@
   </div>
 
   <!-- Top-Center: Lap Counter, Lap Timer, Sectors & Weather -->
-  <div id="lapHud" class="fixed top-3 left-1/2 -translate-x-1/2 z-20 glass rounded-xl px-3 sm:px-4 py-2 shadow-xl flex items-center gap-3 sm:gap-4 pointer-events-none">
+  <div id="lapHud" class="fixed top-3 left-[58%] sm:left-[55%] -translate-x-1/2 z-20 glass rounded-xl px-2.5 sm:px-3.5 py-1.5 sm:py-2 shadow-xl flex items-center gap-2 sm:gap-3.5 pointer-events-none">
     <div class="text-center">
       <div class="text-[9px] uppercase tracking-widest text-red-400 font-bold">LAP</div>
       <div class="mono text-base sm:text-xl font-black text-white leading-tight" id="hudLapDisp">1/5</div>
@@ -311,8 +311,9 @@
   <!-- On-Screen Touch Controls (Auto-shown on touch devices / toggleable via PAD) -->
   <div id="touchControls" class="hidden fixed bottom-36 inset-x-3 z-20 flex justify-between items-end pointer-events-none">
     <div id="leftPadWrap" class="flex gap-2.5 ml-6 sm:ml-10 pointer-events-auto touch-none select-none items-end">
-      <div id="steerZone" class="flex gap-2">
+      <div id="steerZone" class="relative flex items-center gap-1.5">
         <button id="tLeft" class="touch-btn pad-big w-16 h-16 rounded-2xl glass text-xl font-black text-white flex items-center justify-center">◀</button>
+        <div id="steerKnob" class="w-7 h-7 rounded-full bg-white/15 border border-white/25 backdrop-blur-sm pointer-events-none transition-transform duration-75 flex items-center justify-center"><div class="w-2 h-2 rounded-full bg-white/40"></div></div>
         <button id="tRight" class="touch-btn pad-big w-16 h-16 rounded-2xl glass text-xl font-black text-white flex items-center justify-center">▶</button>
       </div>
       <div id="tiltBrakeSlot" class="hidden"></div>
@@ -329,181 +330,215 @@
     </div>
   </div>
 
-  <!-- Setup / Pause / Finish Modal -->
-  <div id="menuModal" class="fixed inset-0 z-40 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
-    <div class="glass w-full max-w-2xl rounded-2xl border border-white/15 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
-      <div class="f1-stripe px-6 py-4 flex items-center justify-between">
+  <!-- Full-Screen Game Home / Pause / Results Screen -->
+  <div id="menuModal" class="fixed inset-0 z-40 bg-slate-950/90 backdrop-blur-md flex flex-col overflow-hidden">
+    <!-- Top Home Header Bar -->
+    <div class="f1-stripe px-4 sm:px-8 py-3.5 flex items-center justify-between gap-3 shrink-0 shadow-lg">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-black/35 flex items-center justify-center text-lg font-black text-white border border-white/20">F1</div>
         <div>
-          <div class="text-[11px] font-bold tracking-[0.25em] uppercase text-white/85">3D Telemetry Formula Racing</div>
-          <h1 class="text-xl sm:text-2xl font-black text-white tracking-tight" id="modalTitle">F1 GRAND PRIX 3D</h1>
+          <div class="text-[10px] font-bold tracking-[0.22em] uppercase text-white/85">3D Telemetry Formula Racing</div>
+          <h1 class="text-lg sm:text-2xl font-black text-white tracking-tight leading-none" id="modalTitle">F1 GRAND PRIX 3D</h1>
         </div>
-        <span class="px-2.5 py-1 rounded bg-black/30 text-[11px] font-bold text-white mono">DRS • ERS • WEATHER</span>
       </div>
+      <div class="flex items-center gap-2">
+        <button id="resumeBtn" class="hidden px-4 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-xs font-bold text-white border border-white/20 transition cursor-pointer">▶ レースに戻る</button>
+        <button id="startRaceBtn" class="px-5 py-2.5 rounded-xl bg-slate-950/90 hover:bg-black text-xs sm:text-sm font-black text-white border border-white/30 shadow-xl transition cursor-pointer">
+          START GRAND PRIX 🏁
+        </button>
+      </div>
+    </div>
 
-      <div class="p-5 sm:p-6 overflow-y-auto space-y-5" id="modalBody">
-        <div id="finishSummary" class="hidden bg-slate-900/90 border border-emerald-500/30 rounded-xl p-4">
+    <!-- Category Navigation Tabs -->
+    <div class="bg-slate-900/90 border-b border-white/10 px-4 sm:px-8 py-2 shrink-0">
+      <div class="max-w-5xl mx-auto grid grid-cols-4 gap-2">
+        <button data-hometab="race" class="home-tab-btn py-2 px-2 rounded-xl text-[11px] sm:text-xs font-black bg-red-600/30 border border-red-400 text-white cursor-pointer">🏁 コース・形式</button>
+        <button data-hometab="car" class="home-tab-btn py-2 px-2 rounded-xl text-[11px] sm:text-xs font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer">🏎 マシン・タイヤ</button>
+        <button data-hometab="rules" class="home-tab-btn py-2 px-2 rounded-xl text-[11px] sm:text-xs font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer">🌦 天候・ルール</button>
+        <button data-hometab="online" class="home-tab-btn py-2 px-2 rounded-xl text-[11px] sm:text-xs font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer">🌐 通信・操作</button>
+      </div>
+    </div>
+
+    <!-- Main Full-Screen Categorized Content -->
+    <div class="flex-1 overflow-y-auto px-4 sm:px-8 py-5" id="modalBody">
+      <div class="max-w-5xl mx-auto space-y-5">
+        <div id="finishSummary" class="hidden bg-slate-900/95 border border-emerald-500/40 rounded-2xl p-4 shadow-xl">
           <div class="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-1" id="finishHeadline">Chequered Flag!</div>
-          <div class="text-lg font-black text-white mb-2" id="finishResultText">P1 — Winner!</div>
-          <div class="grid grid-cols-3 gap-2 text-center text-xs">
-            <div class="bg-slate-800/80 rounded-lg p-2"><div class="text-slate-400 text-[10px]">Total Time</div><div class="mono font-bold text-white" id="resTotalTime">--</div></div>
-            <div class="bg-slate-800/80 rounded-lg p-2"><div class="text-slate-400 text-[10px]">Best Lap</div><div class="mono font-bold text-purple-300" id="resBestLap">--</div></div>
-            <div class="bg-slate-800/80 rounded-lg p-2"><div class="text-slate-400 text-[10px]">Top Speed</div><div class="mono font-bold text-cyan-300" id="resTopSpeed">--</div></div>
+          <div class="text-lg sm:text-xl font-black text-white mb-3" id="finishResultText">P1 — Winner!</div>
+          <div class="grid grid-cols-3 gap-2.5 text-center text-xs">
+            <div class="bg-slate-800/80 rounded-xl p-2.5"><div class="text-slate-400 text-[10px]">Total Time</div><div class="mono font-bold text-white" id="resTotalTime">--</div></div>
+            <div class="bg-slate-800/80 rounded-xl p-2.5"><div class="text-slate-400 text-[10px]">Best Lap</div><div class="mono font-bold text-purple-300" id="resBestLap">--</div></div>
+            <div class="bg-slate-800/80 rounded-xl p-2.5"><div class="text-slate-400 text-[10px]">Top Speed</div><div class="mono font-bold text-cyan-300" id="resTopSpeed">--</div></div>
           </div>
-          <button id="spectateBtn" class="hidden mt-3 w-full py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-xs font-black text-white shadow-lg transition cursor-pointer">
+          <button id="spectateBtn" class="hidden mt-3 w-full py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-xs font-black text-white shadow-lg transition cursor-pointer">
             👁 レースを観戦する (Spectate Race)
           </button>
         </div>
 
-        <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">1. Select Real-World Circuit (実在コース選択)</label>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5" id="circuitCards">
-            <button data-circuit="suzuka" class="circuit-card text-left p-3 rounded-xl bg-red-600/20 border-2 border-red-500 transition cursor-pointer">
-              <div class="flex items-center justify-between mb-1">
-                <span class="font-black text-sm text-white">🇯🇵 Suzuka</span>
-                <span class="text-[10px] mono text-red-300 font-bold">5.807 km</span>
+        <!-- TAB 1: Circuit & Race Format -->
+        <div data-tabpanel="race" class="home-tab-panel space-y-4">
+          <div class="bg-slate-900/75 rounded-2xl p-4 border border-white/10">
+            <label class="block text-xs font-black uppercase tracking-wider text-red-300 mb-3">1. 実在サーキット選択 (Circuit)</label>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" id="circuitCards">
+              <button data-circuit="suzuka" class="circuit-card text-left p-4 rounded-xl bg-red-600/20 border-2 border-red-500 transition cursor-pointer">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="font-black text-base text-white">🇯🇵 Suzuka</span>
+                  <span class="text-[11px] mono text-red-300 font-bold">5.807 km</span>
+                </div>
+                <div class="text-xs text-slate-300">18 Turns • 立体交差</div>
+                <div class="text-[11px] text-slate-400 mt-1.5 mono">REC 1:30.965</div>
+              </button>
+              <button data-circuit="monza" class="circuit-card text-left p-4 rounded-xl bg-slate-800/70 border border-white/10 hover:border-white/30 transition cursor-pointer">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="font-black text-base text-white">🇮🇹 Monza</span>
+                  <span class="text-[11px] mono text-slate-300 font-bold">5.793 km</span>
+                </div>
+                <div class="text-xs text-slate-300">11 Turns • 超高速シケイン</div>
+                <div class="text-[11px] text-slate-400 mt-1.5 mono">REC 1:20.901</div>
+              </button>
+              <button data-circuit="spa" class="circuit-card text-left p-4 rounded-xl bg-slate-800/70 border border-white/10 hover:border-white/30 transition cursor-pointer">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="font-black text-base text-white">🇧🇪 Spa</span>
+                  <span class="text-[11px] mono text-slate-300 font-bold">7.004 km</span>
+                </div>
+                <div class="text-xs text-slate-300">19 Turns • オールージュ</div>
+                <div class="text-[11px] text-slate-400 mt-1.5 mono">REC 1:44.701</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="bg-slate-900/75 rounded-2xl p-4 border border-white/10">
+              <label class="block text-xs font-black uppercase tracking-wider text-slate-300 mb-3">2. レース形式 (Mode)</label>
+              <div class="grid grid-cols-2 gap-2.5">
+                <button data-mode="race" class="mode-btn py-3 px-3 rounded-xl text-xs font-bold bg-red-600/25 border border-red-500 text-white cursor-pointer">🏁 Grand Prix (5 Laps)</button>
+                <button data-mode="timetrial" class="mode-btn py-3 px-3 rounded-xl text-xs font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer">⏱ Time Attack</button>
               </div>
-              <div class="text-[11px] text-slate-300">18 Turns • 立体交差</div>
-              <div class="text-[10px] text-slate-400 mt-1 mono">REC 1:30.965</div>
-            </button>
-            <button data-circuit="monza" class="circuit-card text-left p-3 rounded-xl bg-slate-800/70 border border-white/10 hover:border-white/30 transition cursor-pointer">
-              <div class="flex items-center justify-between mb-1">
-                <span class="font-black text-sm text-white">🇮🇹 Monza</span>
-                <span class="text-[10px] mono text-slate-300 font-bold">5.793 km</span>
+            </div>
+            <div class="bg-slate-900/75 rounded-2xl p-4 border border-white/10">
+              <label class="block text-xs font-black uppercase tracking-wider text-slate-300 mb-3">3. 周回数 (Laps)</label>
+              <div class="grid grid-cols-4 gap-2">
+                <button data-laps="3" class="laps-btn py-3 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-white/10 cursor-pointer">3周</button>
+                <button data-laps="5" class="laps-btn py-3 rounded-xl text-xs font-black bg-red-600/30 text-white border border-red-400 cursor-pointer">5周</button>
+                <button data-laps="10" class="laps-btn py-3 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-white/10 cursor-pointer">10周</button>
+                <button data-laps="20" class="laps-btn py-3 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-white/10 cursor-pointer">20周</button>
               </div>
-              <div class="text-[11px] text-slate-300">11 Turns • 超高速シケイン</div>
-              <div class="text-[10px] text-slate-400 mt-1 mono">REC 1:20.901</div>
-            </button>
-            <button data-circuit="spa" class="circuit-card text-left p-3 rounded-xl bg-slate-800/70 border border-white/10 hover:border-white/30 transition cursor-pointer">
-              <div class="flex items-center justify-between mb-1">
-                <span class="font-black text-sm text-white">🇧🇪 Spa</span>
-                <span class="text-[10px] mono text-slate-300 font-bold">7.004 km</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: Team Livery & Starting Tire -->
+        <div data-tabpanel="car" class="home-tab-panel hidden space-y-4">
+          <div class="bg-slate-900/75 rounded-2xl p-4 border border-orange-500/25">
+            <div class="flex items-center justify-between mb-3">
+              <label class="text-xs font-black uppercase tracking-wider text-orange-300">1. F1チームカラー (Team Livery)</label>
+              <span id="teamColorLabel" class="text-xs font-bold text-orange-300">McLaren (Papaya / Black / Blue)</span>
+            </div>
+            <div class="grid grid-cols-5 gap-2" id="teamColorGrid">
+              <button data-livery="MCL" data-team="McLaren (Papaya / Black / Blue)" data-color="#e64a00" data-accent="#0ea5e9" class="team-btn py-2.5 px-1.5 rounded-xl text-[11px] font-black bg-orange-600/30 border-2 border-orange-400 text-white cursor-pointer flex flex-col items-center gap-1"><span class="w-6 h-6 rounded-full border border-white/40" style="background:linear-gradient(135deg,#e64a00 48%,#111318 48%,#0ea5e9 85%)"></span>MCL</button>
+              <button data-livery="FER" data-team="Ferrari (Rosso Corsa / Yellow / Black)" data-color="#dc2626" data-accent="#facc15" class="team-btn py-2.5 px-1.5 rounded-xl text-[11px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer flex flex-col items-center gap-1"><span class="w-6 h-6 rounded-full border border-white/40" style="background:linear-gradient(135deg,#dc2626 55%,#facc15 55%,#111318 85%)"></span>FER</button>
+              <button data-livery="RBR" data-team="Red Bull (Navy / Red / Yellow / Black)" data-color="#132356" data-accent="#dc2626" class="team-btn py-2.5 px-1.5 rounded-xl text-[11px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer flex flex-col items-center gap-1"><span class="w-6 h-6 rounded-full border border-white/40" style="background:linear-gradient(135deg,#132356 45%,#dc2626 45%,#facc15 78%,#0a0c12 78%)"></span>RBR</button>
+              <button data-livery="MER" data-team="Mercedes (Silver / Black / Petronas Teal)" data-color="#b8c2cc" data-accent="#14b8a6" class="team-btn py-2.5 px-1.5 rounded-xl text-[11px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer flex flex-col items-center gap-1"><span class="w-6 h-6 rounded-full border border-white/40" style="background:linear-gradient(135deg,#b8c2cc 45%,#0f1218 45%,#14b8a6 78%)"></span>MER</button>
+              <button data-livery="AMR" data-team="Aston Martin (Racing Green / Lime)" data-color="#065f46" data-accent="#84cc16" class="team-btn py-2.5 px-1.5 rounded-xl text-[11px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer flex flex-col items-center gap-1"><span class="w-6 h-6 rounded-full border border-white/40" style="background:linear-gradient(135deg,#065f46 58%,#84cc16 58%,#0d1117 85%)"></span>AMR</button>
+              <button data-livery="ALP" data-team="Alpine (Blue / BWT Pink / Carbon)" data-color="#1d4ed8" data-accent="#ec4899" class="team-btn py-2.5 px-1.5 rounded-xl text-[11px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer flex flex-col items-center gap-1"><span class="w-6 h-6 rounded-full border border-white/40" style="background:linear-gradient(135deg,#1d4ed8 45%,#ec4899 45%,#111318 85%)"></span>ALP</button>
+              <button data-livery="WIL" data-team="Williams (Royal Blue / Cyan / Copper)" data-color="#1e40af" data-accent="#38bdf8" class="team-btn py-2.5 px-1.5 rounded-xl text-[11px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer flex flex-col items-center gap-1"><span class="w-6 h-6 rounded-full border border-white/40" style="background:linear-gradient(135deg,#1e40af 50%,#38bdf8 50%,#d97706 82%)"></span>WIL</button>
+              <button data-livery="VCARB" data-team="Racing Bulls (White / Blue / Red)" data-color="#f8fafc" data-accent="#2563eb" class="team-btn py-2.5 px-1.5 rounded-xl text-[11px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer flex flex-col items-center gap-1"><span class="w-6 h-6 rounded-full border border-white/40" style="background:linear-gradient(135deg,#f8fafc 48%,#2563eb 48%,#ef4444 80%)"></span>VCARB</button>
+              <button data-livery="HAA" data-team="Haas (White / Black / Red)" data-color="#e2e8f0" data-accent="#dc2626" class="team-btn py-2.5 px-1.5 rounded-xl text-[11px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer flex flex-col items-center gap-1"><span class="w-6 h-6 rounded-full border border-white/40" style="background:linear-gradient(135deg,#e2e8f0 45%,#111318 45%,#dc2626 78%)"></span>HAA</button>
+              <button data-livery="SAU" data-team="Sauber (Neon Green / Carbon / White)" data-color="#22c55e" data-accent="#0f172a" class="team-btn py-2.5 px-1.5 rounded-xl text-[11px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer flex flex-col items-center gap-1"><span class="w-6 h-6 rounded-full border border-white/40" style="background:linear-gradient(135deg,#22c55e 50%,#090b0f 50%,#ffffff 88%)"></span>SAU</button>
+            </div>
+          </div>
+
+          <div class="bg-slate-900/75 rounded-2xl p-4 border border-white/10">
+            <label class="block text-xs font-black uppercase tracking-wider text-slate-300 mb-3">2. スタートタイヤ (Starting Tire)</label>
+            <div class="grid grid-cols-5 gap-2">
+              <button data-tire="SOFT" class="tire-btn py-3 px-1 rounded-xl text-xs font-black bg-red-600/25 border border-red-500 text-red-200 cursor-pointer">🔴 SOFT</button>
+              <button data-tire="MEDIUM" class="tire-btn py-3 px-1 rounded-xl text-xs font-black bg-slate-800/80 border border-white/10 text-yellow-200 cursor-pointer">🟡 MED</button>
+              <button data-tire="HARD" class="tire-btn py-3 px-1 rounded-xl text-xs font-black bg-slate-800/80 border border-white/10 text-slate-200 cursor-pointer">⚪ HARD</button>
+              <button data-tire="INTER" class="tire-btn py-3 px-1 rounded-xl text-xs font-black bg-slate-800/80 border border-white/10 text-emerald-300 cursor-pointer">🟢 INTER</button>
+              <button data-tire="WET" class="tire-btn py-3 px-1 rounded-xl text-xs font-black bg-slate-800/80 border border-white/10 text-sky-300 cursor-pointer">🔵 WET</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: Weather, AI Difficulty & Crash Rules -->
+        <div data-tabpanel="rules" class="home-tab-panel hidden space-y-4">
+          <div class="bg-slate-900/75 rounded-2xl p-4 border border-sky-500/25">
+            <div class="flex items-center justify-between mb-3">
+              <label class="text-xs font-black uppercase tracking-wider text-sky-300">1. 天気設定 (Weather)</label>
+              <span id="weatherForecastDisp" class="text-xs font-bold text-amber-300">予報: ☀ DRY → 次: 🌦 RAIN</span>
+            </div>
+            <div class="grid grid-cols-5 gap-2">
+              <button data-weather="AUTO" class="weather-btn py-2.5 px-1 rounded-xl text-xs font-black bg-sky-600/30 border border-sky-400 text-white cursor-pointer">🔄 自動</button>
+              <button data-weather="DRY" class="weather-btn py-2.5 px-1 rounded-xl text-xs font-bold bg-slate-800/80 border border-white/10 text-amber-200 cursor-pointer">☀ 晴れ</button>
+              <button data-weather="CLOUDY" class="weather-btn py-2.5 px-1 rounded-xl text-xs font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer">⛅ 曇り</button>
+              <button data-weather="RAIN" class="weather-btn py-2.5 px-1 rounded-xl text-xs font-bold bg-slate-800/80 border border-white/10 text-emerald-300 cursor-pointer">🌦 雨</button>
+              <button data-weather="HEAVY RAIN" class="weather-btn py-2.5 px-1 rounded-xl text-xs font-bold bg-slate-800/80 border border-white/10 text-sky-300 cursor-pointer">🌧 豪雨</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="bg-slate-900/75 rounded-2xl p-4 border border-white/10">
+              <label class="block text-xs font-black uppercase tracking-wider text-slate-300 mb-3">2. AI 難易度 (Difficulty)</label>
+              <div class="grid grid-cols-4 gap-2">
+                <button data-diff="EASY" class="diff-btn py-2.5 rounded-xl text-xs font-bold bg-slate-800 text-emerald-300 border border-white/10 cursor-pointer">EASY</button>
+                <button data-diff="NORMAL" class="diff-btn py-2.5 rounded-xl text-xs font-black bg-amber-600/30 text-amber-200 border border-amber-400 cursor-pointer">NORM</button>
+                <button data-diff="PRO" class="diff-btn py-2.5 rounded-xl text-xs font-bold bg-slate-800 text-red-300 border border-white/10 cursor-pointer">PRO</button>
+                <button data-diff="LEGEND" class="diff-btn py-2.5 rounded-xl text-xs font-bold bg-slate-800 text-purple-300 border border-white/10 cursor-pointer">MAX</button>
               </div>
-              <div class="text-[11px] text-slate-300">19 Turns • オールージュ</div>
-              <div class="text-[10px] text-slate-400 mt-1 mono">REC 1:44.701</div>
-            </button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">2. Session Mode</label>
-            <div class="grid grid-cols-2 gap-2">
-              <button data-mode="race" class="mode-btn py-2 px-3 rounded-xl text-xs font-bold bg-red-600/25 border border-red-500 text-white cursor-pointer">🏁 Grand Prix (5 Laps)</button>
-              <button data-mode="timetrial" class="mode-btn py-2 px-3 rounded-xl text-xs font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer">⏱ Time Attack</button>
             </div>
-          </div>
-          <div>
-            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">3. Starting Tire (タイヤ選択)</label>
-            <div class="grid grid-cols-5 gap-1.5">
-              <button data-tire="SOFT" class="tire-btn py-2 px-1 rounded-xl text-[11px] font-black bg-red-600/25 border border-red-500 text-red-200 cursor-pointer">🔴 SOFT</button>
-              <button data-tire="MEDIUM" class="tire-btn py-2 px-1 rounded-xl text-[11px] font-black bg-slate-800/80 border border-white/10 text-yellow-200 cursor-pointer">🟡 MED</button>
-              <button data-tire="HARD" class="tire-btn py-2 px-1 rounded-xl text-[11px] font-black bg-slate-800/80 border border-white/10 text-slate-200 cursor-pointer">⚪ HARD</button>
-              <button data-tire="INTER" class="tire-btn py-2 px-1 rounded-xl text-[11px] font-black bg-slate-800/80 border border-white/10 text-emerald-300 cursor-pointer">🟢 INTER</button>
-              <button data-tire="WET" class="tire-btn py-2 px-1 rounded-xl text-[11px] font-black bg-slate-800/80 border border-white/10 text-sky-300 cursor-pointer">🔵 WET</button>
+            <div class="bg-slate-900/75 rounded-2xl p-4 border border-rose-500/25">
+              <label class="block text-xs font-black uppercase tracking-wider text-rose-300 mb-3">3. クラッシュモード (3段階)</label>
+              <div class="grid grid-cols-3 gap-2">
+                <button data-crash="off" class="crash-btn py-2.5 rounded-xl text-xs font-black bg-slate-700 text-white border border-white/30 cursor-pointer">🛡 なし</button>
+                <button data-crash="wall" class="crash-btn py-2.5 rounded-xl text-xs font-bold bg-slate-800 text-amber-300 border border-white/10 cursor-pointer">🧱 壁激突</button>
+                <button data-crash="full" class="crash-btn py-2.5 rounded-xl text-xs font-bold bg-slate-800 text-rose-300 border border-white/10 cursor-pointer">💥 接触/全</button>
+              </div>
             </div>
           </div>
         </div>
 
-        <div class="bg-slate-900/75 rounded-xl p-3 border border-sky-500/25">
-          <div class="flex items-center justify-between mb-2">
-            <label class="text-xs font-bold uppercase tracking-wider text-sky-300">4. Weather (天気設定)</label>
-            <span id="weatherForecastDisp" class="text-[11px] font-bold text-amber-300">予報: ☀ DRY → 次: 🌦 RAIN</span>
-          </div>
-          <div class="grid grid-cols-5 gap-1.5">
-            <button data-weather="AUTO" class="weather-btn py-1.5 px-1 rounded-lg text-[11px] font-black bg-sky-600/30 border border-sky-400 text-white cursor-pointer">🔄 自動</button>
-            <button data-weather="DRY" class="weather-btn py-1.5 px-1 rounded-lg text-[11px] font-bold bg-slate-800/80 border border-white/10 text-amber-200 cursor-pointer">☀ 晴れ</button>
-            <button data-weather="CLOUDY" class="weather-btn py-1.5 px-1 rounded-lg text-[11px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer">⛅ 曇り</button>
-            <button data-weather="RAIN" class="weather-btn py-1.5 px-1 rounded-lg text-[11px] font-bold bg-slate-800/80 border border-white/10 text-emerald-300 cursor-pointer">🌦 雨</button>
-            <button data-weather="HEAVY RAIN" class="weather-btn py-1.5 px-1 rounded-lg text-[11px] font-bold bg-slate-800/80 border border-white/10 text-sky-300 cursor-pointer">🌧 豪雨</button>
-          </div>
-        </div>
-
-        <div class="bg-slate-900/75 rounded-xl p-3 border border-orange-500/25">
-          <div class="flex items-center justify-between mb-2">
-            <label class="text-xs font-bold uppercase tracking-wider text-orange-300">5. Team Color (F1チームカラー)</label>
-            <span id="teamColorLabel" class="text-[11px] font-bold text-orange-300">McLaren (Papaya Orange)</span>
-          </div>
-          <div class="grid grid-cols-5 sm:grid-cols-10 gap-1.5" id="teamColorGrid">
-            <button data-livery="MCL" data-team="McLaren (Papaya / Black / Blue)" data-color="#e64a00" data-accent="#0ea5e9" class="team-btn py-1.5 px-1 rounded-lg text-[10px] font-black bg-orange-600/30 border-2 border-orange-400 text-white cursor-pointer flex flex-col items-center gap-0.5"><span class="w-4 h-4 rounded-full border border-white/40" style="background:linear-gradient(135deg,#e64a00 48%,#111318 48%,#0ea5e9 85%)"></span>MCL</button>
-            <button data-livery="FER" data-team="Ferrari (Rosso Corsa / Yellow / Black)" data-color="#dc2626" data-accent="#facc15" class="team-btn py-1.5 px-1 rounded-lg text-[10px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer flex flex-col items-center gap-0.5"><span class="w-4 h-4 rounded-full border border-white/40" style="background:linear-gradient(135deg,#dc2626 55%,#facc15 55%,#111318 85%)"></span>FER</button>
-            <button data-livery="RBR" data-team="Red Bull (Navy / Red / Yellow / Black)" data-color="#132356" data-accent="#dc2626" class="team-btn py-1.5 px-1 rounded-lg text-[10px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer flex flex-col items-center gap-0.5"><span class="w-4 h-4 rounded-full border border-white/40" style="background:linear-gradient(135deg,#132356 45%,#dc2626 45%,#facc15 78%,#0a0c12 78%)"></span>RBR</button>
-            <button data-livery="MER" data-team="Mercedes (Silver / Black / Petronas Teal)" data-color="#b8c2cc" data-accent="#14b8a6" class="team-btn py-1.5 px-1 rounded-lg text-[10px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer flex flex-col items-center gap-0.5"><span class="w-4 h-4 rounded-full border border-white/40" style="background:linear-gradient(135deg,#b8c2cc 45%,#0f1218 45%,#14b8a6 78%)"></span>MER</button>
-            <button data-livery="AMR" data-team="Aston Martin (Racing Green / Lime)" data-color="#065f46" data-accent="#84cc16" class="team-btn py-1.5 px-1 rounded-lg text-[10px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer flex flex-col items-center gap-0.5"><span class="w-4 h-4 rounded-full border border-white/40" style="background:linear-gradient(135deg,#065f46 58%,#84cc16 58%,#0d1117 85%)"></span>AMR</button>
-            <button data-livery="ALP" data-team="Alpine (Blue / BWT Pink / Carbon)" data-color="#1d4ed8" data-accent="#ec4899" class="team-btn py-1.5 px-1 rounded-lg text-[10px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer flex flex-col items-center gap-0.5"><span class="w-4 h-4 rounded-full border border-white/40" style="background:linear-gradient(135deg,#1d4ed8 45%,#ec4899 45%,#111318 85%)"></span>ALP</button>
-            <button data-livery="WIL" data-team="Williams (Royal Blue / Cyan / Copper)" data-color="#1e40af" data-accent="#38bdf8" class="team-btn py-1.5 px-1 rounded-lg text-[10px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer flex flex-col items-center gap-0.5"><span class="w-4 h-4 rounded-full border border-white/40" style="background:linear-gradient(135deg,#1e40af 50%,#38bdf8 50%,#d97706 82%)"></span>WIL</button>
-            <button data-livery="VCARB" data-team="Racing Bulls (White / Blue / Red)" data-color="#f8fafc" data-accent="#2563eb" class="team-btn py-1.5 px-1 rounded-lg text-[10px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer flex flex-col items-center gap-0.5"><span class="w-4 h-4 rounded-full border border-white/40" style="background:linear-gradient(135deg,#f8fafc 48%,#2563eb 48%,#ef4444 80%)"></span>VCARB</button>
-            <button data-livery="HAA" data-team="Haas (White / Black / Red)" data-color="#e2e8f0" data-accent="#dc2626" class="team-btn py-1.5 px-1 rounded-lg text-[10px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer flex flex-col items-center gap-0.5"><span class="w-4 h-4 rounded-full border border-white/40" style="background:linear-gradient(135deg,#e2e8f0 45%,#111318 45%,#dc2626 78%)"></span>HAA</button>
-            <button data-livery="SAU" data-team="Sauber (Neon Green / Carbon / White)" data-color="#22c55e" data-accent="#0f172a" class="team-btn py-1.5 px-1 rounded-lg text-[10px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer flex flex-col items-center gap-0.5"><span class="w-4 h-4 rounded-full border border-white/40" style="background:linear-gradient(135deg,#22c55e 50%,#090b0f 50%,#ffffff 88%)"></span>SAU</button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <div class="bg-slate-900/75 rounded-xl p-2.5 border border-white/10">
-            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">AI 難易度</label>
-            <div class="grid grid-cols-4 gap-1">
-              <button data-diff="EASY" class="diff-btn py-1 rounded text-[10px] font-bold bg-slate-800 text-emerald-300 border border-white/10 cursor-pointer">EASY</button>
-              <button data-diff="NORMAL" class="diff-btn py-1 rounded text-[10px] font-black bg-amber-600/30 text-amber-200 border border-amber-400 cursor-pointer">NORM</button>
-              <button data-diff="PRO" class="diff-btn py-1 rounded text-[10px] font-bold bg-slate-800 text-red-300 border border-white/10 cursor-pointer">PRO</button>
-              <button data-diff="LEGEND" class="diff-btn py-1 rounded text-[10px] font-bold bg-slate-800 text-purple-300 border border-white/10 cursor-pointer">MAX</button>
+        <!-- TAB 4: Online Multiplayer & Controls -->
+        <div data-tabpanel="online" class="home-tab-panel hidden space-y-4">
+          <div class="bg-slate-900/75 rounded-2xl p-4 border border-cyan-500/25">
+            <div class="flex items-center justify-between mb-3">
+              <label class="text-xs font-black uppercase tracking-wider text-cyan-300">1. Online Multiplayer (オンライン対戦)</label>
+              <span id="netStatusBadge" class="text-[11px] mono font-bold px-2.5 py-0.5 rounded bg-slate-800 text-slate-400">OFFLINE (VS AI)</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2.5 mb-2.5">
+              <button id="netSoloBtn" class="py-2.5 px-2 rounded-xl text-xs font-bold bg-cyan-600/30 border border-cyan-400 text-white cursor-pointer">👤 SOLO / AI</button>
+              <button id="netHostBtn" class="py-2.5 px-2 rounded-xl text-xs font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer">📡 部屋を作る (HOST)</button>
+              <button id="netJoinToggleBtn" class="py-2.5 px-2 rounded-xl text-xs font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer">🔗 部屋に入る (JOIN)</button>
+            </div>
+            <div id="netHostPanel" class="hidden flex items-center justify-between gap-2 bg-slate-950/70 rounded-xl px-3 py-2.5 border border-cyan-500/30">
+              <div class="text-xs text-slate-300">Room Code: <span id="netRoomCodeDisp" class="mono font-black text-base text-cyan-300 tracking-widest">----</span></div>
+              <div id="netPeersCount" class="text-xs mono text-emerald-300">待機中 (0人)</div>
+            </div>
+            <div id="netJoinPanel" class="hidden flex items-center gap-2 bg-slate-950/70 rounded-xl px-3 py-2.5 border border-cyan-500/30">
+              <input id="netJoinCodeInput" type="text" maxlength="6" placeholder="4桁コード (例: 4829)" class="flex-1 bg-slate-800 border border-white/15 rounded-lg px-3 py-1.5 text-xs mono text-white uppercase outline-none focus:border-cyan-400">
+              <button id="netConnectBtn" class="px-4 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-black text-white cursor-pointer">接続</button>
             </div>
           </div>
-          <div class="bg-slate-900/75 rounded-xl p-2.5 border border-white/10">
-            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">周回数 (LAPS)</label>
-            <div class="grid grid-cols-4 gap-1">
-              <button data-laps="3" class="laps-btn py-1 rounded text-[10px] font-bold bg-slate-800 text-slate-300 border border-white/10 cursor-pointer">3周</button>
-              <button data-laps="5" class="laps-btn py-1 rounded text-[10px] font-black bg-red-600/30 text-white border border-red-400 cursor-pointer">5周</button>
-              <button data-laps="10" class="laps-btn py-1 rounded text-[10px] font-bold bg-slate-800 text-slate-300 border border-white/10 cursor-pointer">10周</button>
-              <button data-laps="20" class="laps-btn py-1 rounded text-[10px] font-bold bg-slate-800 text-slate-300 border border-white/10 cursor-pointer">20周</button>
-            </div>
-          </div>
-          <div class="bg-slate-900/75 rounded-xl p-2.5 border border-rose-500/25">
-            <label class="block text-[10px] font-bold uppercase tracking-wider text-rose-300 mb-1.5">クラッシュモード (3段階)</label>
-            <div class="grid grid-cols-3 gap-1">
-              <button data-crash="off" class="crash-btn py-1 rounded text-[10px] font-black bg-slate-700 text-white border border-white/30 cursor-pointer">🛡 なし</button>
-              <button data-crash="wall" class="crash-btn py-1 rounded text-[10px] font-bold bg-slate-800 text-amber-300 border border-white/10 cursor-pointer">🧱 壁激突</button>
-              <button data-crash="full" class="crash-btn py-1 rounded text-[10px] font-bold bg-slate-800 text-rose-300 border border-white/10 cursor-pointer">💥 接触/全</button>
-            </div>
-          </div>
-        </div>
 
-        <div class="bg-slate-900/75 rounded-xl p-3.5 border border-cyan-500/25">
-          <div class="flex items-center justify-between mb-2">
-            <label class="text-xs font-bold uppercase tracking-wider text-cyan-300">4. Online Multiplayer (オンライン対戦)</label>
-            <span id="netStatusBadge" class="text-[10px] mono font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-400">OFFLINE (VS AI)</span>
-          </div>
-          <div class="grid grid-cols-3 gap-2 mb-2">
-            <button id="netSoloBtn" class="py-1.5 px-2 rounded-lg text-[11px] font-bold bg-cyan-600/30 border border-cyan-400 text-white cursor-pointer">👤 SOLO / AI</button>
-            <button id="netHostBtn" class="py-1.5 px-2 rounded-lg text-[11px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer">📡 部屋を作る (HOST)</button>
-            <button id="netJoinToggleBtn" class="py-1.5 px-2 rounded-lg text-[11px] font-bold bg-slate-800/80 border border-white/10 text-slate-300 cursor-pointer">🔗 部屋に入る (JOIN)</button>
-          </div>
-          <div id="netHostPanel" class="hidden flex items-center justify-between gap-2 bg-slate-950/70 rounded-lg px-3 py-2 border border-cyan-500/30">
-            <div class="text-[11px] text-slate-300">Room Code: <span id="netRoomCodeDisp" class="mono font-black text-sm text-cyan-300 tracking-widest">----</span></div>
-            <div id="netPeersCount" class="text-[11px] mono text-emerald-300">待機中 (0人)</div>
-          </div>
-          <div id="netJoinPanel" class="hidden flex items-center gap-2 bg-slate-950/70 rounded-lg px-3 py-2 border border-cyan-500/30">
-            <input id="netJoinCodeInput" type="text" maxlength="6" placeholder="4桁コード (例: 4829)" class="flex-1 bg-slate-800 border border-white/15 rounded-lg px-2.5 py-1 text-xs mono text-white uppercase outline-none focus:border-cyan-400">
-            <button id="netConnectBtn" class="px-3 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-black text-white cursor-pointer">接続</button>
-          </div>
-        </div>
-
-        <div class="bg-slate-900/75 rounded-xl p-3.5 border border-white/10">
-          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Controls & Systems</div>
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-y-1.5 gap-x-3 text-[11px] text-slate-300">
-            <div><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-white/15 mono text-[10px]">W / ↑</kbd> アクセル</div>
-            <div><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-white/15 mono text-[10px]">S / ↓</kbd> ブレーキ & 回生</div>
-            <div><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-white/15 mono text-[10px]">A D / ← →</kbd> ステアリング</div>
-            <div><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-white/15 mono text-[10px]">C</kbd> 視点切替 (斜め後ろ/オンボード)</div>
-            <div><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-white/15 mono text-[10px]">Space</kbd> DRS開閉 (ゾーン内)</div>
-            <div><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-white/15 mono text-[10px]">Shift / E</kbd> ERS / <kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-white/15 mono text-[10px]">B</kbd> BOX</div>
+          <div class="bg-slate-900/75 rounded-2xl p-4 border border-white/10">
+            <div class="text-xs font-black uppercase tracking-wider text-slate-300 mb-3">2. 操作方法 (Controls)</div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-y-2 gap-x-3 text-xs text-slate-300">
+              <div><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-white/15 mono text-[11px]">W / ↑</kbd> アクセル</div>
+              <div><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-white/15 mono text-[11px]">S / ↓</kbd> ブレーキ & 回生</div>
+              <div><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-white/15 mono text-[11px]">A D / ← →</kbd> ステアリング</div>
+              <div><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-white/15 mono text-[11px]">C</kbd> 視点切替</div>
+              <div><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-white/15 mono text-[11px]">Space</kbd> DRS開閉</div>
+              <div><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-white/15 mono text-[11px]">Shift / E</kbd> ERS / <kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-white/15 mono text-[11px]">B</kbd> BOX</div>
+            </div>
           </div>
         </div>
       </div>
+    </div>
 
-      <div class="px-6 py-4 bg-slate-950/60 border-t border-white/10 flex items-center justify-between gap-3">
-        <button id="resumeBtn" class="hidden px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white transition cursor-pointer">レースに戻る (Resume)</button>
-        <button id="startRaceBtn" class="ml-auto px-6 py-2.5 rounded-xl f1-stripe hover:brightness-110 text-sm font-black text-white shadow-lg shadow-red-600/30 transition cursor-pointer">
-          START GRAND PRIX 🏁
-        </button>
+    <!-- Bottom Live Setup Summary Bar -->
+    <div class="bg-slate-900/95 border-t border-white/10 px-4 sm:px-8 py-2.5 shrink-0">
+      <div class="max-w-5xl mx-auto flex items-center justify-between text-[11px] sm:text-xs text-slate-300 mono">
+        <span id="homeSummaryText">🇯🇵 SUZUKA • 5周 • SOFT • MCL • AUTO • NORM</span>
+        <span class="text-slate-500 hidden sm:inline">DRS • ERS • WEATHER • SAFETY CAR</span>
       </div>
     </div>
   </div>
@@ -2237,7 +2272,9 @@
     };
     car.meshData = create3DF1Car(car);
     const initTilt = computeTrackTilt(opts.startT, p.angle);
+    car.meshData.group.position.set(car.x, initTilt.elev, car.y);
     car.meshData.group.rotation.order = 'YXZ';
+    car.meshData.group.rotation.y = -car.angle;
     car.meshData.group.rotation.x = initTilt.roll;
     car.meshData.group.rotation.z = initTilt.pitch;
     return car;
@@ -2423,7 +2460,7 @@
             showBanner(`LAP ${car.lap}: ${formatTime(lapTime)}`, 'text-purple-300 border-purple-400/40');
           }
         }
-        car.lapStartTime = state.raceTime; car.lap++; car.sectorTimes = [null, null, null]; car.lastSector = 0;
+        car.lapStartTime = state.raceTime; car.lap++; car.lapWarnings = 0; car.sectorTimes = [null, null, null]; car.lastSector = 0;
         if (config.mode === 'race' && car.lap > state.circuit.laps && !car.finished) {
           car.finished = true; car.finishTime = state.raceTime;
           if (car.isPlayer) startVictoryLap();
@@ -2540,14 +2577,14 @@
           car.giveBackTimer = 3.5;
           showBanner('⚠ コース外抜かし — 3.5秒以内に順位を戻してください！', 'text-amber-300 border-amber-400 animate-pulse-fast');
         } else if (car.offTrackCooldown <= 0) {
-          issueTrackPenalty(car);
+          handleTrackViolation(car);
         }
       } else if (all4Off && car.offTrackActive && curRank >= car.offTrackRankBefore && car.offTrackCooldown <= 0) {
         // Long excursion without overtaking
         car.offTrackExcursionTime = (car.offTrackExcursionTime || 0) + dt;
         if (car.offTrackExcursionTime > 0.65) {
           car.offTrackExcursionTime = 0;
-          issueTrackPenalty(car);
+          handleTrackViolation(car);
         }
       } else if (!all4Off) {
         car.offTrackExcursionTime = 0;
@@ -3325,6 +3362,17 @@
     }
   }
 
+  function handleTrackViolation(car) {
+    car.offTrackCooldown = 4.0;
+    car.lapWarnings = (car.lapWarnings || 0) + 1;
+    if (car.lapWarnings < 4) {
+      sound.beep(520, 0.09, 0.18);
+      showBanner(`⚠ コース外 (${car.lapWarnings}/3)`, 'text-amber-300 border-amber-400/70');
+      return;
+    }
+    issueTrackPenalty(car);
+  }
+
   function issueTrackPenalty(car) {
     car.offTrackCooldown = 4.5;
     car.penaltySec = (car.penaltySec || 0) + 3;
@@ -3450,9 +3498,9 @@
       const bRightX = -bFwdZ, bRightZ = bFwdX;
       camera.fov = 60; camera.updateProjectionMatrix();
       if (state.phase === 'grid_preview') {
-        // Wide side-front helicopter shot showing sky/weather & every car lined up on the grid
-        camera.position.set(frontCar.x + bFwdX * 14.0 - bRightX * 14.5, fElev + 7.2, frontCar.y + bFwdZ * 14.0 - bRightZ * 14.5);
-        camera.lookAt(midX, midElev + 1.0, midZ);
+        // Clear elevated trackside broadcast view showing sky/weather & all cars lined up on the grid
+        camera.position.set(frontCar.x + bFwdX * 15.0 + bRightX * 6.5, fElev + 5.8, frontCar.y + bFwdZ * 15.0 + bRightZ * 6.5);
+        camera.lookAt(midX, midElev + 0.9, midZ);
       } else {
         camera.position.set(backCar.x - bFwdX * 13.5 + bRightX * 4.2, bElev + 6.0, backCar.y - bFwdZ * 13.5 + bRightZ * 4.2);
         camera.lookAt(midX, midElev + 0.8, midZ);
@@ -3947,17 +3995,19 @@
     let sStartX = null, sActiveId = null;
     const tL = document.getElementById('tLeft'), tR = document.getElementById('tRight');
     const onSteerStart = (cx, id) => { sStartX = cx; sActiveId = id; touch.steerAnalog = 0; };
+    const sKnob = document.getElementById('steerKnob');
     const onSteerMove = (cx) => {
       if (sStartX === null) return;
       const dx = cx - sStartX;
       if (Math.abs(dx) > 8) {
         const rawS = Math.max(-1, Math.min(1, dx / 92));
         touch.steerAnalog = Math.sign(rawS) * Math.pow(Math.abs(rawS), 1.35);
+        if (sKnob) sKnob.style.transform = `translateX(${(rawS * 16).toFixed(1)}px)`;
         tL.classList.toggle('active', touch.steerAnalog < -0.1);
         tR.classList.toggle('active', touch.steerAnalog > 0.1);
       }
     };
-    const onSteerEnd = () => { sStartX = null; sActiveId = null; touch.steerAnalog = 0; tL.classList.remove('active'); tR.classList.remove('active'); };
+    const onSteerEnd = () => { sStartX = null; sActiveId = null; touch.steerAnalog = 0; if (sKnob) sKnob.style.transform = 'translateX(0px)'; tL.classList.remove('active'); tR.classList.remove('active'); };
     steerZone.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; if (t) onSteerStart(t.clientX, t.identifier); }, { passive: true });
     steerZone.addEventListener('touchmove', (e) => {
       for (const t of e.changedTouches) { if (t.identifier === sActiveId) { e.preventDefault(); onSteerMove(t.clientX); break; } }
@@ -4371,6 +4421,31 @@
     document.getElementById('spectateBar').classList.add('hidden');
     document.getElementById('menuModal').classList.remove('hidden');
   });
+
+  document.querySelectorAll('.home-tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.hometab;
+      document.querySelectorAll('.home-tab-btn').forEach(b => {
+        const act = b === btn;
+        b.className = 'home-tab-btn py-2 px-2 rounded-xl text-[11px] sm:text-xs cursor-pointer ' + (act ? 'font-black bg-red-600/30 border border-red-400 text-white' : 'font-bold bg-slate-800/80 border border-white/10 text-slate-300');
+      });
+      document.querySelectorAll('.home-tab-panel').forEach(p => {
+        p.classList.toggle('hidden', p.dataset.tabpanel !== target);
+      });
+    });
+  });
+
+  function updateHomeSummary() {
+    const el = document.getElementById('homeSummaryText');
+    if (!el) return;
+    const cName = (CIRCUITS[config.circuitId] && CIRCUITS[config.circuitId].shortName) || config.circuitId.toUpperCase();
+    const mStr = config.mode === 'race' ? `${config.laps}周` : 'TA';
+    el.textContent = `${cName} • ${mStr} • ${config.tire} • ${config.livery} • ${config.weather} • ${config.difficulty}`;
+  }
+  document.querySelectorAll('.circuit-card, .mode-btn, .tire-btn, .weather-btn, .team-btn, .diff-btn, .laps-btn, .crash-btn').forEach(el => {
+    el.addEventListener('click', () => setTimeout(updateHomeSummary, 0));
+  });
+  updateHomeSummary();
 
   initApp();
 })();
