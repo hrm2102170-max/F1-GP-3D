@@ -590,9 +590,9 @@
   };
 
   const TIRE_COMPOUNDS = {
-    SOFT:   { name: 'SOFT',   color: '#ef4444', hex: 0xef4444, badgeBg: 'bg-red-600/30 text-red-300 border-red-500/40', grip: 1.24, wearRate: 1.60, optMin: 85, optMax: 105 },
-    MEDIUM: { name: 'MED',    color: '#eab308', hex: 0xeab308, badgeBg: 'bg-yellow-500/25 text-yellow-200 border-yellow-400/40', grip: 1.06, wearRate: 1.00, optMin: 90, optMax: 110 },
-    HARD:   { name: 'HARD',   color: '#e2e8f0', hex: 0xe2e8f0, badgeBg: 'bg-slate-200/20 text-slate-200 border-slate-300/40', grip: 0.90, wearRate: 0.60, optMin: 95, optMax: 115 },
+    SOFT:   { name: 'SOFT',   color: '#ef4444', hex: 0xef4444, badgeBg: 'bg-red-600/30 text-red-300 border-red-500/40', grip: 1.34, wearRate: 1.65, optMin: 85, optMax: 105 },
+    MEDIUM: { name: 'MED',    color: '#eab308', hex: 0xeab308, badgeBg: 'bg-yellow-500/25 text-yellow-200 border-yellow-400/40', grip: 1.08, wearRate: 1.00, optMin: 90, optMax: 110 },
+    HARD:   { name: 'HARD',   color: '#e2e8f0', hex: 0xe2e8f0, badgeBg: 'bg-slate-200/20 text-slate-200 border-slate-300/40', grip: 0.85, wearRate: 0.55, optMin: 95, optMax: 115 },
     INTER:  { name: 'INTER',  color: '#10b981', hex: 0x10b981, badgeBg: 'bg-emerald-600/30 text-emerald-300 border-emerald-500/40', grip: 0.96, wearRate: 0.95, optMin: 60, optMax: 90 },
     WET:    { name: 'WET',    color: '#0ea5e9', hex: 0x0ea5e9, badgeBg: 'bg-sky-600/30 text-sky-300 border-sky-500/40', grip: 0.92, wearRate: 0.85, optMin: 45, optMax: 80 }
   };
@@ -2518,7 +2518,18 @@
     const inPitLaneAreaTL = inTRange(near.t, 0.934, 0.997) && (near.lateral * pSideTL > halfW);
     const all4Off = absLat > halfW + 2.25 && !inPitLaneAreaTL;
     if (car.offTrackCooldown > 0) car.offTrackCooldown = Math.max(0, car.offTrackCooldown - dt);
-    if (car.isPlayer && config.mode === 'race' && state.phase === 'racing' && !car.crashed && !car.inPit && !state.scActive && car.totalProgress > 0.1) {
+    const spTLPrev = getSplinePoint(state.spline, (near.t - 0.008 + 1) % 1);
+    const spTLNext = getSplinePoint(state.spline, (near.t + 0.008) % 1);
+    let dAngTL = spTLNext.angle - spTLPrev.angle;
+    while (dAngTL > Math.PI) dAngTL -= Math.PI * 2;
+    while (dAngTL < -Math.PI) dAngTL += Math.PI * 2;
+    const isCornerOutside = Math.abs(dAngTL) > 0.035 && (dAngTL * near.lateral < 0);
+    const isSlowSafe = (car.speed * 3.6) <= 150;
+    if (isCornerOutside || isSlowSafe) {
+      car.offTrackActive = false;
+      car.offTrackExcursionTime = 0;
+    }
+    if (car.isPlayer && config.mode === 'race' && state.phase === 'racing' && !car.crashed && !car.inPit && !state.scActive && car.totalProgress > 0.1 && !isCornerOutside && !isSlowSafe) {
       const curRank = [...state.cars].sort((a, b) => b.totalProgress - a.totalProgress).indexOf(car) + 1;
       if (all4Off && !car.offTrackActive) {
         car.offTrackActive = true;
@@ -2600,15 +2611,15 @@
     } else if (car.compound === 'WET') {
       wetGripMult = wWet < 0.20 ? 0.58 : (wWet < 0.55 ? 1.00 : 1.20);
     } else if (car.compound === 'SOFT') {
-      wetGripMult = wWet < 0.06 ? 1.0 : Math.max(0.28, 1.0 - wWet * 1.05 - rainPenalty * 1.3);
+      wetGripMult = wWet < 0.06 ? 1.0 : Math.max(0.22, 1.0 - wWet * 1.15 - rainPenalty * 1.4);
     } else if (car.compound === 'MEDIUM') {
-      wetGripMult = wWet < 0.08 ? 1.0 : Math.max(0.35, 1.0 - wWet * 0.90 - rainPenalty);
+      wetGripMult = wWet < 0.08 ? 1.0 : Math.max(0.32, 1.0 - wWet * 0.85 - rainPenalty * 1.0);
     } else {
-      wetGripMult = wWet < 0.10 ? 1.0 : Math.max(0.40, 1.0 - wWet * 0.82 - rainPenalty * 0.9);
+      wetGripMult = wWet < 0.10 ? 1.0 : Math.max(0.46, 1.0 - wWet * 0.48 - rainPenalty * 0.5);
     }
     const surfaceMult = car.offTrack ? Math.max(0.40, 0.58 - wWet * 0.20) : 1.0;
     avgGripFactor = (avgGripFactor / 4) * comp.grip * wetGripMult * surfaceMult;
-    const gripNorm = Math.max(0.42, Math.min(1.28, avgGripFactor));
+    const gripNorm = Math.max(0.35, Math.min(1.42, avgGripFactor));
 
     const fwdX = Math.cos(car.angle), fwdY = Math.sin(car.angle), rightX = -fwdY, rightY = fwdX;
     let vFwd = car.vx * fwdX + car.vy * fwdY, vLat = car.vx * rightX + car.vy * rightY;
@@ -2618,8 +2629,8 @@
     }
 
     const ersBoost = car.ersDeploying ? (effectiveMode === 3 ? 1.28 : (effectiveMode === 2 ? 1.14 : 1.06)) : 1.0;
-    const tractionMult = Math.min(1.10, 0.58 + 0.42 * gripNorm);
-    const brakeGripMult = Math.min(1.16, 0.52 + 0.52 * gripNorm);
+    const tractionMult = Math.min(1.18, 0.52 + 0.48 * gripNorm);
+    const brakeGripMult = Math.min(1.22, 0.46 + 0.56 * gripNorm);
     const wantOverboost = !!(car.isPlayer && touch.gasOverboost);
     const vKmhNow = Math.max(0, vFwd * 3.6);
     const highSpdFactor = vKmhNow > 185 ? Math.max(0.64, 1.0 - ((vKmhNow - 185) / 185) * 0.36) : 1.0;
@@ -2647,7 +2658,7 @@
     const puncturePull = car.punctured ? (car.punctureSide * 0.22 + Math.sin(state.raceTime * 36) * 0.10) : 0;
     car.steerAngle += ((steerInput * maxSteer + impactJitter + puncturePull) - car.steerAngle) * (1 - Math.exp(-9.5 * dt));
 
-    const turnGripMult = Math.min(1.16, 0.55 + 0.48 * gripNorm);
+    const turnGripMult = Math.min(1.26, 0.48 + 0.55 * gripNorm);
     let turnRate = car.steerAngle * Math.min(1, Math.abs(vFwd) / 10) * (vFwd >= 0 ? 1 : -1) * (car.drsActive ? 0.88 : 1.0) * turnGripMult;
     const isWetRoad = wWet > 0.22 || (state.rainIntensity || 0) > 0.25;
     if (car.isPlayer && isWetRoad && car.compound === 'SOFT' && !(car.spinTimer > 0) && brake > 0.55 && Math.abs(steerInput) > 0.55 && Math.abs(vFwd) > 18) {
