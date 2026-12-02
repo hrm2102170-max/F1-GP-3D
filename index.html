@@ -132,6 +132,26 @@
       <div class="text-[9px] uppercase tracking-widest text-slate-400 font-bold">Flag</div>
       <div class="mono text-[11px] font-black px-1.5 py-0.5 rounded bg-emerald-600/30 text-emerald-300 border border-emerald-400/40" id="flagBadge">🟢 GREEN</div>
     </div>
+    <div id="penaltyHudWrap" class="hidden flex items-center gap-2">
+      <div class="h-7 w-px bg-white/10"></div>
+      <div class="text-center">
+        <div class="text-[9px] uppercase tracking-widest text-rose-300 font-bold">Penalty</div>
+        <div class="mono text-[11px] font-black px-1.5 py-0.5 rounded bg-rose-600/40 text-rose-200 border border-rose-400" id="penaltyBadge">⏱ +3s</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10-Second Penalty Serve Choice Toast -->
+  <div id="penaltyChoiceBox" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-40 glass rounded-2xl px-4 py-3 border border-rose-500/70 shadow-2xl w-80 sm:w-96 text-center">
+    <div class="flex items-center justify-between mb-1.5">
+      <span class="text-[11px] font-black uppercase tracking-wider text-rose-400">⚠ +3秒 タイムペナルティ (コース外走行)</span>
+      <span class="mono text-xs font-black text-amber-300" id="penaltyTimerDisp">10s</span>
+    </div>
+    <div class="text-[11px] text-slate-300 mb-2.5" id="penaltyTotalDesc">消化方法を選択してください（未選択はレース後に加算）</div>
+    <div class="grid grid-cols-2 gap-2">
+      <button id="penServePostBtn" class="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/15 text-[11px] font-black text-white cursor-pointer">⏱ レース後に加算</button>
+      <button id="penServePitBtn" class="py-2 px-2 rounded-xl bg-amber-600/40 hover:bg-amber-600/60 border border-amber-400 text-[11px] font-black text-amber-100 cursor-pointer">🔧 次ピットで消化</button>
+    </div>
   </div>
 
   <!-- Top-Right: Camera, Box, Pad, Mute, Menu & Minimap -->
@@ -182,6 +202,19 @@
   <div id="wrongWayBanner" class="hidden fixed top-32 left-1/2 -translate-x-1/2 z-30 px-5 py-2 rounded-xl bg-red-600/90 border-2 border-red-300 text-sm font-black tracking-widest uppercase text-white shadow-2xl animate-pulse-fast pointer-events-none">⚠ WRONG WAY (逆走中)</div>
   <div id="bannerToast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full glass border border-emerald-400/40 text-xs font-extrabold tracking-wider uppercase text-emerald-300 shadow-lg pointer-events-none"></div>
 
+
+  <!-- Crash Cam Choice Bar (shown while viewing burning car) -->
+  <div id="crashChoiceBar" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-40 glass rounded-2xl px-4 sm:px-6 py-3.5 border border-rose-500/60 shadow-2xl flex flex-col sm:flex-row items-center gap-3">
+    <div class="text-center sm:text-left">
+      <div class="text-[10px] font-black uppercase tracking-widest text-rose-400">💥 CRASH — SAFETY CAR DEPLOYED</div>
+      <div class="text-sm font-black text-white" id="crashChoiceReason">マシン大破</div>
+    </div>
+    <div class="flex items-center gap-2 flex-wrap justify-center">
+      <button id="crashRestartBtn" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-black text-white shadow cursor-pointer">🔄 レースを再開</button>
+      <button id="crashSpectateBtn" class="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-xs font-black text-white shadow cursor-pointer">👁 試合を観戦</button>
+      <button id="crashEndBtn" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-black text-white shadow cursor-pointer">🏁 レースを終わる</button>
+    </div>
+  </div>
 
   <!-- Victory / Cooldown Lap Bar -->
   <div id="victoryBar" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-30 glass rounded-2xl px-5 py-2.5 border border-amber-400/60 shadow-2xl flex items-center gap-4">
@@ -789,16 +822,17 @@
       if (this.smoothRpm === undefined) this.smoothRpm = rpmRatio;
       this.smoothRpm += (rpmRatio - this.smoothRpm) * 0.22;
       const gIdx = Math.max(0, (gear || 1) - 1);
-      const lowGearDamp = gIdx < 4 ? (0.65 + gIdx * 0.05) : 0.85;
-      const gearPitchBoost = 1 + gIdx * 0.022;
-      const baseFreq = (195 + this.smoothRpm * 135 * lowGearDamp) * gearPitchBoost;
-      this.engOsc1.frequency.setTargetAtTime(baseFreq, now, 0.020);
-      this.engOsc2.frequency.setTargetAtTime(baseFreq * 2.008, now, 0.020);
-      this.engOsc3.frequency.setTargetAtTime(baseFreq * 3.012, now, 0.020);
-      this.engOsc4.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.020);
-      this.engFilter.frequency.setTargetAtTime(1050 + throttle * 1350 + rpmRatio * 750, now, 0.025);
+      const lowGearDamp = gIdx < 4 ? (0.68 + gIdx * 0.06) : 0.92;
+      const gearPitchBoost = 1 + gIdx * 0.018;
+      // Real 1.6L V6 F1 firing frequency (~160Hz idle/low -> ~360Hz peak RPM) with V6 1.5x/2x/0.5x harmonics
+      const baseFreq = (165 + Math.pow(this.smoothRpm, 0.92) * 185 * lowGearDamp) * gearPitchBoost;
+      this.engOsc1.frequency.setTargetAtTime(baseFreq, now, 0.018);
+      this.engOsc2.frequency.setTargetAtTime(baseFreq * 1.502, now, 0.018);
+      this.engOsc3.frequency.setTargetAtTime(baseFreq * 2.005, now, 0.018);
+      this.engOsc4.frequency.setTargetAtTime(baseFreq * 0.502, now, 0.018);
+      this.engFilter.frequency.setTargetAtTime(820 + throttle * 1450 + this.smoothRpm * 920, now, 0.022);
       const vs = Math.max(0, volScale);
-      const targetEngGain = (inShiftCut ? 0.03 : (0.16 + throttle * 0.34 + rpmRatio * 0.08)) * vs;
+      const targetEngGain = (inShiftCut ? 0.04 : (0.18 + throttle * 0.32 + this.smoothRpm * 0.07)) * vs;
       this.engGain.gain.setTargetAtTime(targetEngGain, now, inShiftCut ? 0.007 : 0.025);
 
       const sf = Math.min(1, (speedMs || 0) / 88);
@@ -847,6 +881,28 @@
         const ng = this.ctx.createGain(); ng.gain.setValueAtTime(0.42 * st, now); ng.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
         src.connect(bp); bp.connect(ng); ng.connect(this.comp); src.start(now); src.stop(now + 0.18);
       }
+    }
+    startFireSound() {
+      if (!this.started || !this.ctx || this.muted || !this.noiseBuf || this._fireGain) return;
+      try {
+        const now = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
+        const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520;
+        const hp = this.ctx.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 1850; hp.Q.value = 1.4;
+        const fg = this.ctx.createGain(); fg.gain.setValueAtTime(0.01, now); fg.gain.linearRampToValueAtTime(0.32, now + 0.35);
+        src.connect(lp); lp.connect(fg);
+        src.connect(hp); hp.connect(fg);
+        fg.connect(this.comp);
+        src.start(now);
+        this._fireSrc = src; this._fireGain = fg;
+      } catch (e) {}
+    }
+    stopFireSound() {
+      try {
+        if (this._fireGain && this.ctx) this._fireGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+        if (this._fireSrc) { const s = this._fireSrc; setTimeout(() => { try { s.stop(); } catch (e) {} }, 220); }
+      } catch (e) {}
+      this._fireSrc = null; this._fireGain = null;
     }
     silenceEngine() {
       if (!this.started || !this.ctx) return;
@@ -1139,28 +1195,57 @@
     }
     trackGroup.add(gantryGroup);
 
-    // Chequered Flag Starter Stand beside Start/Finish line
+    // Marshal Flag Stands with Animated 3D Marshal Figures (Start/Finish + Sector Posts)
     window._starterFlag = null;
-    const flagStand = new THREE.Group();
+    window._marshalFlags = [];
+    window._checkerTex = createCheckerTexture();
+    const makeSolidFlagTex = (hexStr) => {
+      const fc = document.createElement('canvas'); fc.width = 64; fc.height = 48;
+      const fg = fc.getContext('2d'); fg.fillStyle = hexStr; fg.fillRect(0, 0, 64, 48);
+      const t = new THREE.CanvasTexture(fc); t.needsUpdate = true; return t;
+    };
+    window._flagTexYellow = makeSolidFlagTex('#facc15');
+    window._flagTexGreen  = makeSolidFlagTex('#22c55e');
+    window._flagTexBlue   = makeSolidFlagTex('#38bdf8');
+
+    const buildMarshalStand = (pt, sideSign, isMainStarter) => {
+      const stand = new THREE.Group();
+      stand.position.set(pt.x + pt.nx * sideSign * (circuit.trackWidth * 0.5 + 2.6), pt.elev, pt.y + pt.ny * sideSign * (circuit.trackWidth * 0.5 + 2.6));
+      stand.rotation.y = -pt.angle;
+      const sBase = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.6, 2.2), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 }));
+      sBase.position.y = 1.8; sBase.castShadow = true;
+      const sRail = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.9, 2.2), new THREE.MeshStandardMaterial({ color: 0x334155, transparent: true, opacity: 0.72 }));
+      sRail.position.y = 4.05;
+      const sRoof = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.3, 2.5), new THREE.MeshStandardMaterial({ color: isMainStarter ? 0xe10600 : 0xf59e0b, roughness: 0.4 }));
+      sRoof.position.y = 5.65;
+      // 3D Marshal Figure standing on balcony waving flag
+      const marshal = new THREE.Group();
+      marshal.position.set(0.6, 3.6, -sideSign * 0.4);
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.78, 8), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.6 }));
+      torso.position.y = 0.78;
+      const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.55, 8), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 }));
+      legs.position.y = 0.28;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 }));
+      head.position.y = 1.32;
+      const armPivot = new THREE.Group();
+      armPivot.position.set(0.28, 1.08, 0);
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.55, 6), new THREE.MeshStandardMaterial({ color: 0xf97316 }));
+      arm.position.y = 0.25;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.0, 8), gSteelMat);
+      pole.position.set(0, 1.1, 0.25); pole.rotation.x = 0.35;
+      const fMat = new THREE.MeshBasicMaterial({ map: isMainStarter ? window._checkerTex : window._flagTexGreen, side: THREE.DoubleSide });
+      const fMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.95), fMat);
+      fMesh.position.set(0, 1.85, 0.85);
+      armPivot.add(arm, pole, fMesh);
+      marshal.add(legs, torso, head, armPivot);
+      stand.add(sBase, sRail, sRoof, marshal);
+      trackGroup.add(stand);
+      window._marshalFlags.push({ pivot: armPivot, mat: fMat, mesh: fMesh, isMainStarter });
+      if (isMainStarter) window._starterFlag = armPivot;
+    };
     const sfPitSide = (circuit.id === 'suzuka') ? 1 : -1;
-    flagStand.position.set(sf.x + sf.nx * sfPitSide * (circuit.trackWidth * 0.5 + 2.4), sf.elev, sf.y + sf.ny * sfPitSide * (circuit.trackWidth * 0.5 + 2.4));
-    flagStand.rotation.y = -sf.angle;
-    const standBase = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.8, 2.4), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 }));
-    standBase.position.y = 1.9; standBase.castShadow = true;
-    const standCabin = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.0, 2.2), new THREE.MeshStandardMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.65, roughness: 0.2 }));
-    standCabin.position.y = 4.8;
-    const standRoof = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.35, 2.6), new THREE.MeshStandardMaterial({ color: 0xe10600, roughness: 0.4 }));
-    standRoof.position.y = 5.95;
-    const flagPivot = new THREE.Group();
-    flagPivot.position.set(1.2, 4.6, 1.25);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 8), gSteelMat);
-    pole.position.y = 1.1; pole.rotation.x = 0.28;
-    const flagMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.0), new THREE.MeshBasicMaterial({ map: createCheckerTexture(), side: THREE.DoubleSide }));
-    flagMesh.position.set(0, 1.8, 0.95);
-    flagPivot.add(pole, flagMesh);
-    window._starterFlag = flagPivot;
-    flagStand.add(standBase, standCabin, standRoof, flagPivot);
-    trackGroup.add(flagStand);
+    buildMarshalStand(sf, sfPitSide, true);
+    [0.24, 0.52, 0.78].forEach(mt => buildMarshalStand(getSplinePoint(spline, mt), -sfPitSide, false));
 
     const barrierMat = new THREE.MeshStandardMaterial({ map: createBarrierTexture(), metalness: 0.4, roughness: 0.45, side: THREE.DoubleSide });
     const buildBarrier = (sideSign) => {
@@ -2117,7 +2202,7 @@
   // =========================================================
   // 5. GAME STATE & INITIALIZATION
   // =========================================================
-  const keys = {}, touch = { left: false, right: false, steerAnalog: 0, tiltMode: false, tiltSteer: 0, gas: false, gasErs: false, brake: false, drs: false, ovt: false };
+  const keys = {}, touch = { left: false, right: false, steerAnalog: 0, tiltMode: false, tiltSteer: 0, gas: false, gasErs: false, gasOverboost: false, brake: false, drs: false, ovt: false };
   let config = { circuitId: 'suzuka', mode: 'race', tire: 'SOFT', weather: 'AUTO', difficulty: 'NORMAL', laps: 5, crashMode: 'off', livery: 'MCL', teamColor: '#e64a00', teamAccent: 0x0ea5e9 };
   let state = {
     phase: 'menu', circuit: CIRCUITS.suzuka, spline: null, cars: [], player: null,
@@ -2147,7 +2232,7 @@
       gear: 1, rpmRatio: 0.2, onKerb: false, offTrack: false,
       suspHeave: 0, suspVel: 0, suspRoll: 0, suspPitch: 0, impactTimer: 0,
       punctured: false, puncturedWheels: [false, false, false, false], punctureSide: 0,
-      wrongWay: false, wrongWayTimer: 0, boxRequested: false, inPit: false, pitTimer: 0, nextCompound: opts.compound || 'MEDIUM',
+      wrongWay: false, wrongWayTimer: 0, penaltySec: 0, penaltyServeMode: 'post', penaltyChoiceTimer: 0, pitPenaltyRemaining: 0, offTrackActive: false, offTrackCooldown: 0, giveBackTimer: 0, offTrackRankBefore: 99, boxRequested: false, inPit: false, pitTimer: 0, nextCompound: opts.compound || 'MEDIUM',
       finished: false, finishTime: 0, baseAiOffset: opts.gridSide * 2.2, aiTargetOffset: opts.gridSide * 2.2, meshData: null
     };
     car.meshData = create3DF1Car(car);
@@ -2172,6 +2257,10 @@
     document.getElementById('spectateBar').classList.add('hidden');
     document.getElementById('victoryBar').classList.add('hidden');
     document.getElementById('podiumModal').classList.add('hidden');
+    document.getElementById('crashChoiceBar').classList.add('hidden');
+    document.getElementById('penaltyChoiceBox').classList.add('hidden');
+    document.getElementById('penaltyHudWrap').classList.add('hidden');
+    sound.stopFireSound();
     document.getElementById('spectateBtn').classList.add('hidden');
     document.getElementById('telemetryHud').classList.remove('hidden');
     sound.init(); sound.resume();
@@ -2370,22 +2459,37 @@
     const inYellowBox = car.isPlayer && !car.inPit && !car.pitServicedThisPass && car.totalProgress > 0.5 && inTRange(near.t, 0.9655, 0.9710) && (near.lateral * pSideChk > hwChk + 3.8);
     if (inYellowBox) {
       car.inPit = true; car.pitPhase = 'service'; car.pitTimer = 2.2; car.boxRequested = false;
+      car.pitPenaltyRemaining = (car.penaltyServeMode === 'pit' && car.penaltySec > 0) ? car.penaltySec : 0;
       car.vx = 0; car.vy = 0; car.speed = 0;
       sound.beep(880, 0.08, 0.2);
     }
     if (car.inPit) {
       const pSide = (state.circuit.id === 'suzuka') ? 1 : -1;
       const pitLaneOffset = pSide * (state.circuit.trackWidth * 0.5 + 7.2);
-      car.pitTimer -= dt; car.speed = 0; car.vx = 0; car.vy = 0;
+      car.speed = 0; car.vx = 0; car.vy = 0;
       const boxP = getSplinePoint(state.spline, 0.968);
       car.x = boxP.x + boxP.nx * pitLaneOffset; car.y = boxP.y + boxP.ny * pitLaneOffset;
       car.angle = boxP.angle; car.elev = boxP.elev; car.smoothElev = boxP.elev;
-      if (car.isPlayer) {
-        document.getElementById('pitStopOverlay').classList.remove('hidden');
-        document.getElementById('pitProgressBar').style.width = `${Math.min(100, ((2.2 - car.pitTimer) / 2.2) * 100)}%`;
-        document.getElementById('pitTimerText').textContent = `${Math.max(0, car.pitTimer).toFixed(1)}s — ${TIRE_COMPOUNDS[car.nextCompound].name}へ交換中`;
+      if (car.pitPenaltyRemaining > 0) {
+        car.pitPenaltyRemaining = Math.max(0, car.pitPenaltyRemaining - dt);
+        if (car.isPlayer) {
+          document.getElementById('pitStopOverlay').classList.remove('hidden');
+          document.getElementById('pitProgressBar').style.width = `${Math.min(100, ((car.penaltySec - car.pitPenaltyRemaining) / Math.max(0.1, car.penaltySec)) * 100)}%`;
+          document.getElementById('pitTimerText').textContent = `⏱ ペナルティ消化中 ${car.pitPenaltyRemaining.toFixed(1)}s (作業待機)`;
+        }
+        if (car.pitPenaltyRemaining <= 0) {
+          car.penaltySec = 0; car.penaltyServeMode = 'post';
+          const phw = document.getElementById('penaltyHudWrap'); if (phw) phw.classList.add('hidden');
+        }
+      } else {
+        car.pitTimer -= dt;
+        if (car.isPlayer) {
+          document.getElementById('pitStopOverlay').classList.remove('hidden');
+          document.getElementById('pitProgressBar').style.width = `${Math.min(100, ((2.2 - car.pitTimer) / 2.2) * 100)}%`;
+          document.getElementById('pitTimerText').textContent = `${Math.max(0, car.pitTimer).toFixed(1)}s — ${TIRE_COMPOUNDS[car.nextCompound].name}へ交換中`;
+        }
       }
-      if (car.pitTimer <= 0) {
+      if (car.pitPenaltyRemaining <= 0 && car.pitTimer <= 0) {
         car.compound = car.nextCompound; car.tireWear = [100, 100, 100, 100]; car.tireTemp = [85, 85, 85, 85];
         car.punctured = false; car.puncturedWheels = [false, false, false, false];
         car.meshData.wheels.forEach(w => w.stripeMat.color.setHex(TIRE_COMPOUNDS[car.compound].hex));
@@ -2410,6 +2514,46 @@
     const halfW = state.circuit.trackWidth * 0.5, absLat = Math.abs(near.lateral);
     car.onKerb = absLat > halfW - 2.5 && absLat <= halfW + 1.2;
     car.offTrack = absLat > halfW + 1.2;
+    const pSideTL = (state.circuit.id === 'suzuka') ? 1 : -1;
+    const inPitLaneAreaTL = inTRange(near.t, 0.934, 0.997) && (near.lateral * pSideTL > halfW);
+    const all4Off = absLat > halfW + 2.25 && !inPitLaneAreaTL;
+    if (car.offTrackCooldown > 0) car.offTrackCooldown = Math.max(0, car.offTrackCooldown - dt);
+    if (car.isPlayer && config.mode === 'race' && state.phase === 'racing' && !car.crashed && !car.inPit && !state.scActive && car.totalProgress > 0.1) {
+      const curRank = [...state.cars].sort((a, b) => b.totalProgress - a.totalProgress).indexOf(car) + 1;
+      if (all4Off && !car.offTrackActive) {
+        car.offTrackActive = true;
+        car.offTrackRankBefore = curRank;
+      } else if (!all4Off && car.offTrackActive) {
+        car.offTrackActive = false;
+        if (curRank < car.offTrackRankBefore) {
+          car.giveBackTimer = 3.5;
+          showBanner('⚠ コース外抜かし — 3.5秒以内に順位を戻してください！', 'text-amber-300 border-amber-400 animate-pulse-fast');
+        } else if (car.offTrackCooldown <= 0) {
+          issueTrackPenalty(car);
+        }
+      } else if (all4Off && car.offTrackActive && curRank >= car.offTrackRankBefore && car.offTrackCooldown <= 0) {
+        // Long excursion without overtaking
+        car.offTrackExcursionTime = (car.offTrackExcursionTime || 0) + dt;
+        if (car.offTrackExcursionTime > 0.65) {
+          car.offTrackExcursionTime = 0;
+          issueTrackPenalty(car);
+        }
+      } else if (!all4Off) {
+        car.offTrackExcursionTime = 0;
+      }
+      if (car.giveBackTimer > 0) {
+        if (curRank >= car.offTrackRankBefore) {
+          car.giveBackTimer = 0;
+          car.offTrackCooldown = 2.0;
+          showBanner('✅ 順位を戻したためペナルティ回避！', 'text-emerald-300 border-emerald-400');
+        } else {
+          car.giveBackTimer -= dt;
+          if (car.giveBackTimer <= 0) {
+            issueTrackPenalty(car);
+          }
+        }
+      }
+    }
 
     let inDrsZone = false;
     for (const z of state.circuit.drsZones) {
@@ -2476,21 +2620,24 @@
     const ersBoost = car.ersDeploying ? (effectiveMode === 3 ? 1.28 : (effectiveMode === 2 ? 1.14 : 1.06)) : 1.0;
     const tractionMult = Math.min(1.10, 0.58 + 0.42 * gripNorm);
     const brakeGripMult = Math.min(1.16, 0.52 + 0.52 * gripNorm);
+    const wantOverboost = !!(car.isPlayer && touch.gasOverboost);
     const vKmhNow = Math.max(0, vFwd * 3.6);
     const highSpdFactor = vKmhNow > 185 ? Math.max(0.64, 1.0 - ((vKmhNow - 185) / 185) * 0.36) : 1.0;
-    const accelForce = 26.8 * throttle * ersBoost * tractionMult * highSpdFactor * (car.isPlayer ? 1.0 : car.skill);
+    const ultraHighDamp = (!wantOverboost && vKmhNow > 345) ? Math.max(0.45, 1.0 - ((vKmhNow - 345) / 35) * 0.55) : 1.0;
+    const overboostMult = wantOverboost ? 1.42 : 1.0;
+    const accelForce = 26.8 * throttle * ersBoost * tractionMult * highSpdFactor * ultraHighDamp * overboostMult * (car.isPlayer ? 1.0 : car.skill);
     const brakeForce = 50.0 * brake * brakeGripMult;
     const spA = getSplinePoint(state.spline, (car.trackT + 0.008) % 1), spB = getSplinePoint(state.spline, (car.trackT - 0.004 + 1) % 1);
     let trackBend = Math.abs(spA.angle - spB.angle); if (trackBend > Math.PI) trackBend = Math.PI * 2 - trackBend;
     car.activeAero = (vKmhNow >= 200 && brake < 0.05 && trackBend < 0.22) || car.drsActive;
-    const dragCoeff = (car.drsActive ? 0.00105 : (car.activeAero ? 0.00126 : 0.00156)) * (inSlipstream ? 0.88 : 1.0) * (car.offTrack ? 1.25 : 1.0);
+    const dragCoeff = (car.drsActive ? 0.00105 : (car.activeAero ? 0.00126 : 0.00156)) * (inSlipstream ? 0.88 : 1.0) * (car.offTrack ? 1.25 : 1.0) * (wantOverboost ? 0.72 : 1.0);
     const rollingDrag = car.offTrack ? 0.38 : 0.055;
 
     vFwd += (accelForce - brakeForce - dragCoeff * vFwd * Math.abs(vFwd) - rollingDrag * vFwd) * dt;
     const pSideLimit = (state.circuit.id === 'suzuka') ? 1 : -1;
     const inManualPitLane = inTRange(near.t, 0.948, 0.987) && (near.lateral * pSideLimit > halfW + 2.2);
     if (inManualPitLane && vFwd > 22.22) vFwd = 22.22;
-    if (vFwd > 102.78) vFwd = 102.78;
+    if (!wantOverboost && vFwd > 102.78) vFwd = 102.78;
     if (vFwd < -12) vFwd = -12;
     if (car.punctured && vFwd > 38) vFwd -= 24 * dt;
 
@@ -2763,24 +2910,52 @@
 
   function triggerPlayerCrash(reason) {
     const p = state.player;
-    if (!p || p.crashed || state.phase !== 'racing') return;
+    if (!p || p.crashed || (state.phase !== 'racing' && state.phase !== 'victory_lap')) return;
     p.crashed = true; p.vx = 0; p.vy = 0; p.speed = 0;
+    state.crashReason = reason;
     if (p.meshData) { p.meshData.group.rotation.x += 0.18; p.meshData.group.rotation.z -= 0.12; }
     attachCarFire(p);
-    sound.vibrateImpact(1.4); sound.playPuncture(); sound.silenceEngine();
+    sound.vibrateImpact(1.4); sound.playPuncture(); sound.silenceEngine(); sound.startFireSound();
+    spawnSafetyCar();
+    state.phase = 'crash_cam';
+    state.crashCamTimer = 0;
+    document.getElementById('crashChoiceReason').textContent = `マシン大破 (${reason})`;
+    document.getElementById('crashChoiceBar').classList.add('hidden');
+    showBanner(`💥 CRASH! (${reason}) — SAFETY CAR DEPLOYED`, 'text-rose-300 border-rose-500 animate-pulse-fast');
+  }
+
+  function showCrashReportModal() {
+    const p = state.player;
+    sound.stopFireSound(); sound.silenceEngine();
     state.phase = 'finished';
+    document.getElementById('crashChoiceBar').classList.add('hidden');
     document.getElementById('finishSummary').classList.remove('hidden');
-    document.getElementById('finishHeadline').textContent = `💥 CRASH — RETIRED (${reason})`;
+    document.getElementById('finishHeadline').textContent = `💥 CRASH — RETIRED (${state.crashReason || 'CRASH'})`;
     document.getElementById('finishResultText').textContent = 'マシン大破によりリタイア (DNF)';
     document.getElementById('resTotalTime').textContent = 'DNF';
-    document.getElementById('resBestLap').textContent = formatTime(p.bestLap);
-    document.getElementById('resTopSpeed').textContent = `${Math.round(p.topSpeedKmh)} km/h`;
+    document.getElementById('resBestLap').textContent = formatTime(p ? p.bestLap : Infinity);
+    document.getElementById('resTopSpeed').textContent = `${Math.round(p ? p.topSpeedKmh : 0)} km/h`;
     document.getElementById('modalTitle').textContent = 'CRASH REPORT';
     document.getElementById('resumeBtn').classList.add('hidden');
     document.getElementById('spectateBtn').classList.remove('hidden');
-    spawnSafetyCar();
     document.getElementById('menuModal').classList.remove('hidden');
   }
+
+  document.getElementById('crashRestartBtn').addEventListener('click', () => {
+    sound.stopFireSound();
+    document.getElementById('crashChoiceBar').classList.add('hidden');
+    startSession();
+  });
+  document.getElementById('crashSpectateBtn').addEventListener('click', () => {
+    sound.stopFireSound();
+    document.getElementById('crashChoiceBar').classList.add('hidden');
+    state.spectating = true; state.phase = 'racing';
+    document.getElementById('touchControls').classList.add('hidden');
+    document.getElementById('telemetryHud').classList.add('hidden');
+    document.getElementById('spectateBar').classList.remove('hidden');
+    refreshSpectateLabel();
+  });
+  document.getElementById('crashEndBtn').addEventListener('click', showCrashReportModal);
 
 
   function makeScDecalTex(w, h, drawFn) {
@@ -2997,11 +3172,21 @@
       const box = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.2, 1.9), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
       box.position.y = 0.65; scGroup.add(box);
     }
+    // Ground contact shadow plane under the Safety Car
+    const scShadow = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 2.3), new THREE.MeshBasicMaterial({ color: 0x05070a, transparent: true, opacity: 0.65, depthWrite: false }));
+    scShadow.rotation.x = -Math.PI / 2; scShadow.position.y = 0.025;
+    scGroup.add(scShadow);
     carMeshesGroup.add(scGroup);
     const pSide = (state.circuit.id === 'suzuka') ? 1 : -1;
     const parkT = 0.9865;
     const parkLat = pSide * (state.circuit.trackWidth * 0.5 + 14.5);
     const pp = getSplinePoint(state.spline, parkT);
+    const ptPad = computeTrackTilt(parkT, pp.angle);
+    // Paved standby pad directly under parked Safety Car so it never looks floating
+    const padMesh = new THREE.Mesh(new THREE.PlaneGeometry(11.0, 6.2), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85, side: THREE.DoubleSide }));
+    padMesh.rotation.order = 'YXZ'; padMesh.rotation.y = -pp.angle; padMesh.rotation.x = -Math.PI / 2;
+    padMesh.position.set(pp.x + pp.nx * parkLat, ptPad.elev + 0.008, pp.y + pp.ny * parkLat);
+    carMeshesGroup.add(padMesh);
     const sc = {
       scMode: 'parked',
       x: pp.x + pp.nx * parkLat, y: pp.y + pp.ny * parkLat, elev: pp.elev, angle: pp.angle,
@@ -3129,6 +3314,38 @@
     }
   }
 
+  function issueTrackPenalty(car) {
+    car.offTrackCooldown = 4.5;
+    car.penaltySec = (car.penaltySec || 0) + 3;
+    car.penaltyChoiceTimer = 10.0;
+    const phw = document.getElementById('penaltyHudWrap');
+    const pb = document.getElementById('penaltyBadge');
+    if (phw && pb) { phw.classList.remove('hidden'); pb.textContent = `⏱ +${car.penaltySec}s`; }
+    const box = document.getElementById('penaltyChoiceBox');
+    const desc = document.getElementById('penaltyTotalDesc');
+    if (box && desc) {
+      desc.textContent = `累計 +${car.penaltySec}秒 — 消化方法を選択（未選択はレース後に加算）`;
+      box.classList.remove('hidden');
+    }
+    sound.beep(320, 0.18, 0.3);
+    showBanner(`⚠ +3秒タイムペナルティ (合計 +${car.penaltySec}s)`, 'text-rose-300 border-rose-500 animate-pulse-fast');
+  }
+
+  document.getElementById('penServePostBtn').addEventListener('click', () => {
+    if (!state.player) return;
+    state.player.penaltyServeMode = 'post';
+    state.player.penaltyChoiceTimer = 0;
+    document.getElementById('penaltyChoiceBox').classList.add('hidden');
+    showBanner(`⏱ +${state.player.penaltySec}s はレース後に加算されます`, 'text-slate-200 border-white/30');
+  });
+  document.getElementById('penServePitBtn').addEventListener('click', () => {
+    if (!state.player) return;
+    state.player.penaltyServeMode = 'pit';
+    state.player.penaltyChoiceTimer = 0;
+    document.getElementById('penaltyChoiceBox').classList.add('hidden');
+    showBanner(`🔧 次ピットストップでタイヤ交換前に +${state.player.penaltySec}s 消化`, 'text-amber-300 border-amber-400');
+  });
+
   function startVictoryLap() {
     state.phase = 'victory_lap';
     state.flag = 'FINISH';
@@ -3177,7 +3394,9 @@
     document.getElementById('finishSummary').classList.remove('hidden');
     document.getElementById('finishHeadline').textContent = `${state.circuit.name} — Chequered Flag!`;
     document.getElementById('finishResultText').textContent = `P${pos} / ${sorted.length} フィニッシュ！`;
-    document.getElementById('resTotalTime').textContent = formatTime(state.player.finishTime);
+    const penAdded = state.player.penaltySec || 0;
+    const finalTotalTime = state.player.finishTime + penAdded;
+    document.getElementById('resTotalTime').textContent = penAdded > 0 ? `${formatTime(finalTotalTime)} (+${penAdded}s)` : formatTime(finalTotalTime);
     document.getElementById('resBestLap').textContent = formatTime(state.player.bestLap);
     document.getElementById('resTopSpeed').textContent = `${Math.round(state.player.topSpeedKmh)} km/h`;
     document.getElementById('modalTitle').textContent = 'RACE RESULTS';
@@ -3201,16 +3420,32 @@
     const fwdX = Math.cos(p.angle), fwdZ = Math.sin(p.angle);
     const cFwdX = Math.cos(state.camAngle), cFwdZ = Math.sin(state.camAngle), cRightX = -cFwdZ, cRightZ = cFwdX;
     const mode = CAMERA_MODES[state.camModeIdx].id, sr = Math.min(1, p.speed / 92);
+    if (state.phase === 'crash_cam') {
+      const ang = (state.crashCamTimer || 0) * 0.55 + p.angle + 0.8;
+      camera.fov = 56; camera.updateProjectionMatrix();
+      camera.position.set(p.x + Math.cos(ang) * 8.5, pElev + 3.0, p.y + Math.sin(ang) * 8.5);
+      camera.lookAt(p.x, pElev + 0.7, p.y);
+      return;
+    }
     if (state.phase === 'grid_preview' || state.phase === 'countdown') {
       const gridSorted = [...state.cars].sort((a, b) => a.totalProgress - b.totalProgress);
       const backCar = gridSorted[0] || p;
       const frontCar = gridSorted[gridSorted.length - 1] || p;
-      const bFwdX = Math.cos(backCar.angle), bFwdZ = Math.sin(backCar.angle);
+      const midX = (backCar.x + frontCar.x) * 0.5, midZ = (backCar.y + frontCar.y) * 0.5;
       const bElev = (backCar.smoothElev !== undefined) ? backCar.smoothElev : backCar.elev;
       const fElev = (frontCar.smoothElev !== undefined) ? frontCar.smoothElev : frontCar.elev;
-      camera.fov = 58; camera.updateProjectionMatrix();
-      camera.position.set(backCar.x - bFwdX * 13.5 + (-bFwdZ) * 4.2, bElev + 6.0, backCar.y - bFwdZ * 13.5 + bFwdX * 4.2);
-      camera.lookAt((backCar.x + frontCar.x) * 0.5, (bElev + fElev) * 0.5 + 0.8, (backCar.y + frontCar.y) * 0.5);
+      const midElev = (bElev + fElev) * 0.5;
+      const bFwdX = Math.cos(backCar.angle), bFwdZ = Math.sin(backCar.angle);
+      const bRightX = -bFwdZ, bRightZ = bFwdX;
+      camera.fov = 60; camera.updateProjectionMatrix();
+      if (state.phase === 'grid_preview') {
+        // Wide side-front helicopter shot showing sky/weather & every car lined up on the grid
+        camera.position.set(frontCar.x + bFwdX * 14.0 - bRightX * 14.5, fElev + 7.2, frontCar.y + bFwdZ * 14.0 - bRightZ * 14.5);
+        camera.lookAt(midX, midElev + 1.0, midZ);
+      } else {
+        camera.position.set(backCar.x - bFwdX * 13.5 + bRightX * 4.2, bElev + 6.0, backCar.y - bFwdZ * 13.5 + bRightZ * 4.2);
+        camera.lookAt(midX, midElev + 0.8, midZ);
+      }
       return;
     }
     if (mode === 'onboard') {
@@ -3336,7 +3571,7 @@
       if (state.phase === 'grid_preview') {
         state.gridFrames = (state.gridFrames || 0) + 1;
         if (state.gridFrames > 2) state.gridPreviewTimer = (state.gridPreviewTimer || 0) + dt;
-        if (state.gridFrames >= 10 && state.gridPreviewTimer >= 1.8) {
+        if (state.gridFrames >= 12 && state.gridPreviewTimer >= 2.3) {
           state.phase = 'countdown';
           state.countdownTimer = 0;
           state.lightsLit = 0;
@@ -3354,6 +3589,15 @@
           if (window._startGantryLights) window._startGantryLights.forEach(m => m.color.setHex(0x260808));
           setTimeout(() => document.getElementById('lightsOverlay').classList.add('hidden'), 900);
         }
+      } else if (state.phase === 'crash_cam') {
+        state.raceTime += dt;
+        state.crashCamTimer = (state.crashCamTimer || 0) + dt;
+        if (state.crashCamTimer >= 2.0) document.getElementById('crashChoiceBar').classList.remove('hidden');
+        for (const car of state.cars) {
+          if (!car.crashed && !car.isRemote && net.mode !== 'join') updateAI(car, dt);
+        }
+        resolveCarCollisions();
+        updateSafetyCarAndFlags(dt);
       } else if (state.phase === 'racing' || state.phase === 'victory_lap') {
         state.raceTime += dt;
         if (config.weather === 'AUTO') {
@@ -3451,10 +3695,46 @@
         resolveCarCollisions();
         sound.updateEngine(state.player.rpmRatio, throttle, state.player.ersDeploying, state.player.onKerb, state.player.punctured, state.player.speed, state.player.gear, state.rainIntensity, state.trackWetness, state.phase === 'victory_lap' ? 0.38 : 1.0);
         updateSafetyCarAndFlags(dt);
+        if (state.player && state.player.penaltyChoiceTimer > 0) {
+          state.player.penaltyChoiceTimer = Math.max(0, state.player.penaltyChoiceTimer - dt);
+          const ptd = document.getElementById('penaltyTimerDisp');
+          if (ptd) ptd.textContent = `${Math.ceil(state.player.penaltyChoiceTimer)}s`;
+          if (state.player.penaltyChoiceTimer <= 0) {
+            state.player.penaltyServeMode = 'post';
+            document.getElementById('penaltyChoiceBox').classList.add('hidden');
+          }
+        }
         updateHUD();
       }
 
       if (state.phase !== 'racing' && state.phase !== 'victory_lap') sound.silenceEngine();
+      if ((state.phase === 'grid_preview' || state.phase === 'countdown') && window._skyMat) {
+        const cb0 = (state.weatherPhase === 'HEAVY RAIN' || state.weatherPhase === 'RAIN') ? 1.0 : ((state.weatherPhase === 'CLOUDY' || state.weatherPhase === 'DRYING') ? 0.55 : 0.0);
+        state.cloudBlend = cb0;
+        const dark0 = Math.max(cb0 * 0.45, state.rainIntensity || 0);
+        window._skyMat.color.copy(new THREE.Color(0xffffff).lerp(new THREE.Color(0x526075), Math.min(1, cb0 * 0.85)));
+        if (scene.fog) scene.fog.color.copy(new THREE.Color(0x93c5fd).lerp(new THREE.Color(0x334155), Math.min(1, cb0 * 0.92)));
+        const cShade0 = Math.round(248 - (state.rainIntensity || 0) * 120);
+        if (window._cloudMat) window._cloudMat.color.setRGB(cShade0 / 255, (cShade0 + 2) / 255, (cShade0 + 8) / 255);
+        if (window._thinCloudMat) window._thinCloudMat.color.setRGB(cShade0 / 255, (cShade0 + 2) / 255, (cShade0 + 8) / 255);
+        if (window._wispyCloudMat) window._wispyCloudMat.color.setRGB(cShade0 / 255, (cShade0 + 2) / 255, (cShade0 + 8) / 255);
+        if (window._activeSun) window._activeSun.intensity = 2.0 - dark0 * 1.1;
+        if (window._hemiLight) window._hemiLight.intensity = 0.8 - dark0 * 0.3;
+        if (window._rainPts && state.player) {
+          window._rainPts.visible = (state.rainIntensity || 0) > 0.12;
+          if (window._rainPts.visible) {
+            window._rainPts.position.set(state.player.x, state.player.elev, state.player.y);
+            const posArr = window._rainPts.geometry.attributes.position.array;
+            for (let i = 1; i < posArr.length; i += 3) { posArr[i] -= (28 + state.rainIntensity * 18) * dt; if (posArr[i] < 0) posArr[i] = 36; }
+            window._rainPts.geometry.attributes.position.needsUpdate = true;
+          }
+        }
+        const wb0 = document.getElementById('weatherBadge');
+        if (wb0) {
+          const wIcon0 = state.rainIntensity > 0.6 ? '🌧' : (state.rainIntensity > 0.15 ? '🌦' : (state.weatherPhase === 'CLOUDY' ? '⛅' : '☀'));
+          wb0.textContent = `${wIcon0} ${state.weatherPhase} ${Math.round((state.trackWetness || 0) * 100)}%`;
+        }
+      }
       if (window._activeSun && state.player) {
         const p = state.player;
         window._activeSun.position.set(p.x + 42, p.elev + 62, p.y - 32);
@@ -3466,10 +3746,21 @@
         const wz = window._ferrisWheel.rotation.z;
         for (const g of window._ferrisGondolas) g.rotation.z = -wz;
       }
-      if (window._starterFlag) {
-        const finalLap = state.player && (state.player.lap >= state.circuit.laps || state.player.finished);
-        const fSpd = finalLap ? 11.0 : 3.2, fAmp = finalLap ? 0.55 : 0.15;
-        window._starterFlag.rotation.z = Math.sin(performance.now() * 0.001 * fSpd) * fAmp;
+      if (window._marshalFlags && window._marshalFlags.length) {
+        const tNowF = performance.now() * 0.001;
+        const fl = state.flag || 'GREEN';
+        const isFinish = fl === 'FINISH' || (state.player && (state.player.lap >= state.circuit.laps || state.player.finished));
+        const isWarn = (fl === 'YELLOW' || fl === 'SC');
+        const isBlue = (fl === 'BLUE');
+        const fSpd = (isFinish || isWarn) ? 11.5 : (isBlue ? 8.5 : 2.8);
+        const fAmp = (isFinish || isWarn || isBlue) ? 0.62 : 0.12;
+        window._marshalFlags.forEach((mf, idx) => {
+          const targetTex = (isFinish && mf.isMainStarter) ? window._checkerTex
+            : (isWarn ? window._flagTexYellow : (isBlue ? window._flagTexBlue : (mf.isMainStarter && isFinish ? window._checkerTex : window._flagTexGreen)));
+          if (mf.mat.map !== targetTex) { mf.mat.map = targetTex; mf.mat.needsUpdate = true; }
+          mf.mesh.visible = isFinish || isWarn || isBlue || !mf.isMainStarter;
+          mf.pivot.rotation.z = Math.sin(tNowF * fSpd + idx * 0.9) * fAmp;
+        });
       }
       const ft = performance.now() * 0.008;
       for (const c of state.cars) {
@@ -3669,21 +3960,29 @@
   bindTouch('tBrake', 'brake');
   const tGasEl = document.getElementById('tGas');
   if (tGasEl) {
-    let gStartY = null, gId = null;
-    const gStart = (cy, id) => { gStartY = cy; gId = id; touch.gas = true; touch.gasErs = false; tGasEl.classList.add('active'); };
-    const gMove = (cy) => {
+    let gStartX = null, gStartY = null, gId = null;
+    const gStart = (cx, cy, id) => { gStartX = cx; gStartY = cy; gId = id; touch.gas = true; touch.gasErs = false; touch.gasOverboost = false; tGasEl.classList.add('active'); };
+    const gMove = (cx, cy) => {
       if (gStartY === null) return;
       const up = gStartY - cy;
-      if (up > 26) { touch.gasErs = true; tGasEl.style.boxShadow = '0 0 18px #22d3ee'; tGasEl.textContent = 'GAS ⚡'; }
-      else if (up < 16) { touch.gasErs = false; tGasEl.style.boxShadow = ''; tGasEl.textContent = 'GAS'; }
+      const left = gStartX - cx;
+      touch.gasOverboost = left > 22;
+      touch.gasErs = up > 26;
+      if (touch.gasOverboost) {
+        tGasEl.style.boxShadow = '0 0 22px #f43f5e'; tGasEl.textContent = 'BOOST 🚀';
+      } else if (touch.gasErs) {
+        tGasEl.style.boxShadow = '0 0 18px #22d3ee'; tGasEl.textContent = 'GAS ⚡';
+      } else if (up < 16 && left < 14) {
+        tGasEl.style.boxShadow = ''; tGasEl.textContent = 'GAS';
+      }
     };
-    const gEnd = () => { gStartY = null; gId = null; touch.gas = false; touch.gasErs = false; tGasEl.classList.remove('active'); tGasEl.style.boxShadow = ''; tGasEl.textContent = 'GAS'; };
-    tGasEl.addEventListener('touchstart', (e) => { e.preventDefault(); const t = e.changedTouches[0]; if (t) gStart(t.clientY, t.identifier); }, { passive: false });
-    tGasEl.addEventListener('touchmove', (e) => { for (const t of e.changedTouches) if (t.identifier === gId) { e.preventDefault(); gMove(t.clientY); break; } }, { passive: false });
+    const gEnd = () => { gStartX = null; gStartY = null; gId = null; touch.gas = false; touch.gasErs = false; touch.gasOverboost = false; tGasEl.classList.remove('active'); tGasEl.style.boxShadow = ''; tGasEl.textContent = 'GAS'; };
+    tGasEl.addEventListener('touchstart', (e) => { e.preventDefault(); const t = e.changedTouches[0]; if (t) gStart(t.clientX, t.clientY, t.identifier); }, { passive: false });
+    tGasEl.addEventListener('touchmove', (e) => { for (const t of e.changedTouches) if (t.identifier === gId) { e.preventDefault(); gMove(t.clientX, t.clientY); break; } }, { passive: false });
     tGasEl.addEventListener('touchend', (e) => { for (const t of e.changedTouches) if (t.identifier === gId) gEnd(); });
     tGasEl.addEventListener('touchcancel', gEnd);
-    tGasEl.addEventListener('mousedown', (e) => gStart(e.clientY, 'mouse'));
-    window.addEventListener('mousemove', (e) => { if (gId === 'mouse') gMove(e.clientY); });
+    tGasEl.addEventListener('mousedown', (e) => gStart(e.clientX, e.clientY, 'mouse'));
+    window.addEventListener('mousemove', (e) => { if (gId === 'mouse') gMove(e.clientX, e.clientY); });
     window.addEventListener('mouseup', () => { if (gId === 'mouse') gEnd(); });
   }
   bindTouch('tDrs', 'drs'); bindTouch('tOvt', 'ovt');
