@@ -552,7 +552,7 @@
     suzuka: {
       id: 'suzuka', name: 'Suzuka Circuit', shortName: 'SUZUKA GP',
       realLengthKm: 5.807, turns: 18, recordStr: '1:30.965', laps: 5,
-      trackWidth: 17.5, scale: 1.1952, hasOverpass: true,
+      trackWidth: 17.5, scale: 1.2193, hasOverpass: true,
       overpassT: [0.825, 0.915], underpassT: [0.30, 0.41],
       elevationFn: (t) => {
         let y = 2.0 + Math.sin(t * Math.PI * 2) * 0.6;
@@ -857,15 +857,15 @@
       if (this.smoothRpm === undefined) this.smoothRpm = rpmRatio;
       this.smoothRpm += (rpmRatio - this.smoothRpm) * 0.22;
       const gIdx = Math.max(0, (gear || 1) - 1);
-      const lowGearDamp = gIdx < 4 ? (0.68 + gIdx * 0.06) : 0.92;
-      const gearPitchBoost = 1 + gIdx * 0.018;
-      // Real 1.6L V6 F1 firing frequency (~160Hz idle/low -> ~360Hz peak RPM) with V6 1.5x/2x/0.5x harmonics
-      const baseFreq = (165 + Math.pow(this.smoothRpm, 0.92) * 185 * lowGearDamp) * gearPitchBoost;
+      const sfPitch = Math.min(1, (speedMs || 0) / 95);
+      const lowGearDamp = gIdx < 3 ? (0.66 + gIdx * 0.06) : (0.86 + (gIdx - 3) * 0.045);
+      const gearPitchBoost = 1 + gIdx * 0.042 + sfPitch * 0.08;
+      const baseFreq = (165 + Math.pow(this.smoothRpm, 0.92) * 195 * lowGearDamp) * gearPitchBoost;
       this.engOsc1.frequency.setTargetAtTime(baseFreq, now, 0.018);
       this.engOsc2.frequency.setTargetAtTime(baseFreq * 1.502, now, 0.018);
       this.engOsc3.frequency.setTargetAtTime(baseFreq * 2.005, now, 0.018);
       this.engOsc4.frequency.setTargetAtTime(baseFreq * 0.502, now, 0.018);
-      this.engFilter.frequency.setTargetAtTime(820 + throttle * 1450 + this.smoothRpm * 920, now, 0.022);
+      this.engFilter.frequency.setTargetAtTime(860 + throttle * 1450 + this.smoothRpm * 980 + sfPitch * 650, now, 0.022);
       const vs = Math.max(0, volScale);
       const targetEngGain = (inShiftCut ? 0.04 : (0.18 + throttle * 0.32 + this.smoothRpm * 0.07)) * vs;
       this.engGain.gain.setTargetAtTime(targetEngGain, now, inShiftCut ? 0.007 : 0.025);
@@ -1289,7 +1289,13 @@
       for (let i = 0; i <= N; i++) {
         const s = spline.samples[i % N];
         if (i > 0) { const prev = spline.samples[(i - 1) % N]; dist += Math.hypot(s.x - prev.x, s.y - prev.y); }
-        const bx = s.x + s.nx * barrierOffset * sideSign, bz = s.y + s.ny * barrierOffset * sideSign;
+        const sA = spline.samples[(i + 6) % N], sB = spline.samples[(i - 6 + N) % N];
+        let cAng = sA.angle - sB.angle; while (cAng > Math.PI) cAng -= Math.PI * 2; while (cAng < -Math.PI) cAng += Math.PI * 2;
+        const isOutsideCurve = Math.abs(cAng) > 0.08 && (cAng * sideSign < 0);
+        const extraRunoff = isOutsideCurve ? Math.min(12.5, Math.abs(cAng) * 26.0) : 0;
+        const effOff = barrierOffset + extraRunoff;
+        if (sideSign < 0) s.barrierDistL = effOff; else s.barrierDistR = effOff;
+        const bx = s.x + s.nx * effOff * sideSign, bz = s.y + s.ny * effOff * sideSign;
         const pitSide = (circuit.id === 'suzuka') ? 1 : -1;
         const inPitOpening = (sideSign === pitSide) && inTRange(s.t, 0.940, 0.995);
         const inGrassRunoff = false;
@@ -2369,7 +2375,7 @@
     state.cars = cars;
     if (safetyCarTemplate) buildSafetyCarEntity();
     const p = state.player;
-    state.camAngle = p.angle; state.camElev = p.elev;
+    state.camAngle = p.angle; state.camElev = p.elev; state.cdOrbitYaw = 0; state.cdOrbitPitch = 0;
     state.camPos.set(p.x - Math.cos(p.angle) * 11.5, p.elev + 3.8, p.y - Math.sin(p.angle) * 11.5);
     state.camLook.set(p.x + Math.cos(p.angle) * 26, p.elev + 1.0, p.y + Math.sin(p.angle) * 26);
 
@@ -2670,10 +2676,10 @@
     const brakeGripMult = Math.min(1.22, 0.46 + 0.56 * gripNorm);
     const wantOverboost = !!(car.isPlayer && touch.gasOverboost);
     const vKmhNow = Math.max(0, vFwd * 3.6);
-    const highSpdFactor = vKmhNow > 185 ? Math.max(0.64, 1.0 - ((vKmhNow - 185) / 185) * 0.36) : 1.0;
-    const ultraHighDamp = (!wantOverboost && vKmhNow > 345) ? Math.max(0.45, 1.0 - ((vKmhNow - 345) / 35) * 0.55) : 1.0;
+    const highSpdFactor = vKmhNow > 185 ? Math.max(0.68, 1.0 - ((vKmhNow - 185) / 185) * 0.32) : 1.0;
+    const ultraHighDamp = (!wantOverboost && vKmhNow > 250) ? Math.max(0.46, 1.0 - ((vKmhNow - 250) / 110) * 0.54) : 1.0;
     const overboostMult = wantOverboost ? 1.42 : 1.0;
-    const accelForce = 26.8 * throttle * ersBoost * tractionMult * highSpdFactor * ultraHighDamp * overboostMult * (car.isPlayer ? 1.0 : car.skill);
+    const accelForce = 27.6 * throttle * ersBoost * tractionMult * highSpdFactor * ultraHighDamp * overboostMult * (car.isPlayer ? 1.0 : car.skill);
     const brakeForce = 50.0 * brake * brakeGripMult;
     const spA = getSplinePoint(state.spline, (car.trackT + 0.008) % 1), spB = getSplinePoint(state.spline, (car.trackT - 0.004 + 1) % 1);
     let trackBend = Math.abs(spA.angle - spB.angle); if (trackBend > Math.PI) trackBend = Math.PI * 2 - trackBend;
@@ -2726,7 +2732,7 @@
     const curIdx = Math.round(((postNear.t % 1) + 1) % 1 * Nsp) % Nsp;
     const sPrev = state.spline.samples[(curIdx - 1 + Nsp) % Nsp], curSample = state.spline.samples[curIdx], sNext = state.spline.samples[(curIdx + 1) % Nsp];
     const hasVisBarrier = postNear.lateral < 0 ? (curSample.hasBarrierL || sPrev.hasBarrierL || sNext.hasBarrierL) : (curSample.hasBarrierR || sPrev.hasBarrierR || sNext.hasBarrierR);
-    const visBarrierOffset = halfW + 8.5;
+    const visBarrierOffset = postNear.lateral < 0 ? (curSample.barrierDistL || (halfW + 8.5)) : (curSample.barrierDistR || (halfW + 8.5));
     let effMaxLat = hasVisBarrier ? (visBarrierOffset - 1.25) : (halfW + 26.0);
     const pSideLat = (state.circuit.id === 'suzuka') ? 1 : -1;
     if (inPitSide && postNear.lateral * pSideLat > 0) effMaxLat = halfW + 12.5;
@@ -3486,7 +3492,7 @@
       camera.lookAt(p.x, pElev + 0.7, p.y);
       return;
     }
-    if (state.phase === 'grid_preview' || state.phase === 'countdown') {
+    if (state.phase === 'grid_preview' || (state.phase === 'countdown' && mode === 'diag' && Math.abs(state.cdOrbitYaw || 0) < 0.01 && Math.abs(state.cdOrbitPitch || 0) < 0.01)) {
       const gridSorted = [...state.cars].sort((a, b) => a.totalProgress - b.totalProgress);
       const backCar = gridSorted[0] || p;
       const frontCar = gridSorted[gridSorted.length - 1] || p;
@@ -3498,13 +3504,22 @@
       const bRightX = -bFwdZ, bRightZ = bFwdX;
       camera.fov = 60; camera.updateProjectionMatrix();
       if (state.phase === 'grid_preview') {
-        // Clear elevated trackside broadcast view showing sky/weather & all cars lined up on the grid
-        camera.position.set(frontCar.x + bFwdX * 15.0 + bRightX * 6.5, fElev + 5.8, frontCar.y + bFwdZ * 15.0 + bRightZ * 6.5);
+        const yaw = state.cdOrbitYaw || 0, pit = state.cdOrbitPitch || 0;
+        const baseA = backCar.angle + yaw;
+        camera.position.set(frontCar.x + Math.cos(baseA) * 15.0 - Math.sin(baseA) * 6.5, fElev + Math.max(2.0, 5.8 + pit), frontCar.y + Math.sin(baseA) * 15.0 + Math.cos(baseA) * 6.5);
         camera.lookAt(midX, midElev + 0.9, midZ);
       } else {
         camera.position.set(backCar.x - bFwdX * 13.5 + bRightX * 4.2, bElev + 6.0, backCar.y - bFwdZ * 13.5 + bRightZ * 4.2);
         camera.lookAt(midX, midElev + 0.8, midZ);
       }
+      return;
+    }
+    if (state.phase === 'countdown' && (Math.abs(state.cdOrbitYaw || 0) >= 0.01 || Math.abs(state.cdOrbitPitch || 0) >= 0.01)) {
+      const yaw = (state.cdOrbitYaw || 0), pit = (state.cdOrbitPitch || 0);
+      const orbitA = p.angle + Math.PI + yaw;
+      camera.fov = 60; camera.updateProjectionMatrix();
+      camera.position.set(p.x + Math.cos(orbitA) * 10.5, pElev + Math.max(1.5, 3.6 + pit), p.y + Math.sin(orbitA) * 10.5);
+      camera.lookAt(p.x + fwdX * 8.0, pElev + 0.9, p.y + fwdZ * 8.0);
       return;
     }
     if (mode === 'onboard') {
@@ -4446,6 +4461,33 @@
     el.addEventListener('click', () => setTimeout(updateHomeSummary, 0));
   });
   updateHomeSummary();
+
+  // Drag on canvas during countdown/grid_preview to freely change camera angle
+  let cdDragX = null, cdDragY = null;
+  canvas.addEventListener('mousedown', (e) => {
+    if (state.phase === 'countdown' || state.phase === 'grid_preview') { cdDragX = e.clientX; cdDragY = e.clientY; }
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (cdDragX !== null && (state.phase === 'countdown' || state.phase === 'grid_preview')) {
+      state.cdOrbitYaw = (state.cdOrbitYaw || 0) + (e.clientX - cdDragX) * 0.008;
+      state.cdOrbitPitch = Math.max(-2.0, Math.min(8.0, (state.cdOrbitPitch || 0) + (e.clientY - cdDragY) * 0.03));
+      cdDragX = e.clientX; cdDragY = e.clientY;
+    }
+  });
+  window.addEventListener('mouseup', () => { cdDragX = null; cdDragY = null; });
+  canvas.addEventListener('touchstart', (e) => {
+    if ((state.phase === 'countdown' || state.phase === 'grid_preview') && e.touches[0]) {
+      cdDragX = e.touches[0].clientX; cdDragY = e.touches[0].clientY;
+    }
+  }, { passive: true });
+  canvas.addEventListener('touchmove', (e) => {
+    if (cdDragX !== null && (state.phase === 'countdown' || state.phase === 'grid_preview') && e.touches[0]) {
+      state.cdOrbitYaw = (state.cdOrbitYaw || 0) + (e.touches[0].clientX - cdDragX) * 0.01;
+      state.cdOrbitPitch = Math.max(-2.0, Math.min(8.0, (state.cdOrbitPitch || 0) + (e.touches[0].clientY - cdDragY) * 0.04));
+      cdDragX = e.touches[0].clientX; cdDragY = e.touches[0].clientY;
+    }
+  }, { passive: true });
+  canvas.addEventListener('touchend', () => { cdDragX = null; cdDragY = null; });
 
   initApp();
 })();
